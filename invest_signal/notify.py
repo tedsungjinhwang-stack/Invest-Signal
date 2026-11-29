@@ -184,7 +184,9 @@ ALWAYS_TITLES = {"big_bar": "🧨 <b>하따봉</b>", "spike_bar": "🚀 <b>급�
                  "leader_break:🎯월VWAP하단터치": "🎯 <b>월 VWAP 하단 터치</b>",
                  "leader_break:🧲1h240선터치": "🧲 <b>1h 240선 터치</b>",
                  "leader_break:🧱1h장기선터치": "🧱 <b>1h 장기선 터치</b>",
-                 "leader_break:💔1h장기선이탈": "💔 <b>1h 장기선 이탈</b>"}
+                 "leader_break:💔1h장기선이탈": "💔 <b>1h 장기선 이탈</b>",
+                 "leader_break:1h단기선돌파": "⚡ <b>1h 단기선 돌파</b>",
+                 "leader_break:1h단기선터치": "⚡ <b>1h 단기선 터치</b>"}
 ALWAYS_SIGNALS = tuple(ALWAYS_TITLES)
 
 

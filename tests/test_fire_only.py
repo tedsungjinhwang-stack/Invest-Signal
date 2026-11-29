@@ -265,3 +265,19 @@ def test_onset_only_cfg_keeps_only_vwap_onset():
     assert not c["signal"]["leader_break"]["enabled"] and not c["signal"]["whale_exit"]["enabled"]
     assert c["notify"]["board_always"] is False
     assert cfg["signal"]["leader_break"]["enabled"]          # 원본은 그대로
+
+
+def test_leader_1h_fast_passes_filters():
+    # 11-29 ⚡는 1h단기선 돌파·터치 + 🎯눌림목타점3만 — config의 always_show·leader_only_triggers 통과
+    import yaml
+    from invest_signal import notify
+    from invest_signal.signals import SignalEvent
+    cfg = yaml.safe_load(open("config.yaml"))
+    always = tuple(cfg["notify"]["always_show"]); only = cfg["notify"]["leader_only_triggers"]
+    for trig in ("1h단기선돌파", "1h단기선터치", "🎯눌림목타점3"):
+        e = SignalEvent(symbol="XUSDT", signal="leader_break", bar_time=pd.Timestamp("2026-11-29", tz="UTC"),
+                        price=1.0, detail={"triggers": [trig]})
+        assert notify.fire_only([e], always) == [e] and trig in only
+    e = SignalEvent(symbol="XUSDT", signal="leader_break", bar_time=pd.Timestamp("2026-11-29", tz="UTC"),
+                    price=1.0, detail={"triggers": ["🧲1h240선터치"]})
+    assert notify.fire_only([e], always) == []
