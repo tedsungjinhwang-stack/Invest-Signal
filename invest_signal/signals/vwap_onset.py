@@ -101,6 +101,9 @@ class Params:
     # ↩️ 💥 뒤 되돌림 알림(11-28) — 1파의 이만큼 처음 되돌린 봉에서(None이면 끔)
     burst_pullback: float | None = None
     burst_pullback_bars: int = 96
+    # 🔤ABC파동 예상(11-29) — 되돌림 봉 종가가 1h 단기 수트(22×3, 상승) 선보다 이만큼 위면 표시·맨 위.
+    # 💥 되돌림 540건: +4%+ 39%가 1파 고점 돌파 64%(앞/뒤 68·62) vs 전체 53%. None이면 끔.
+    burst_abc_min: float | None = None
     # 3️⃣ 💥 뒤 3파 확정(11-28) — 💥 뒤 1파 고점을 다시 넘는 15m봉. 🎯2.618형 / ⚠️1배형 판정
     burst_confirm: bool = False
 
@@ -381,6 +384,18 @@ def _st1h_up(df15: pd.DataFrame) -> np.ndarray:
     return (d.reindex(df15.index.floor("1h")).to_numpy(float) > 0)
 
 
+def _fast1h(df15: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """15m 봉마다 1h 단기 수트(22×3)의 (선, 방향) — 그 봉이 든 1h봉이 아직 안 닫혔으면 직전 닫힌 1h봉 값."""
+    h1 = _h1(df15)
+    if len(h1) < 24:
+        nan = np.full(len(df15), np.nan)
+        return nan, nan
+    st = supertrend_full(h1, 22, 3.0)
+    key = df15.index.floor("1h")
+    return (st["line"].reindex(key, method="ffill").to_numpy(float),
+            st["dir"].reindex(key, method="ffill").to_numpy(float))
+
+
 def _burst_bars(df15: pd.DataFrame, df4h: pd.DataFrame, params: Params):
     """(st, 💥 새 봉 마스크, 거래량 배수, 봉 대금) — 판정 못 하면 None."""
     st = _state(df15, df4h, params)
@@ -496,6 +511,12 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                              levels={f"{x * 100:g}": float(f"{top - x * leg:.4g}") for x in PULLBACK_LEVELS})
                     ext = prior_ext(hi, lo, w0i, leg)
                     d.update(prior_ext=ext, done_1to1=_done_tag(ext))
+                    if params.burst_abc_min is not None:
+                        fl, fd = _fast1h(df15)
+                        dist = float(c[k] / fl[k] - 1) if not np.isnan(fl[k]) else None
+                        d.update(fast1h_dist=dist, abc=bool(dist is not None and fd[k] > 0
+                                                           and dist >= params.burst_abc_min
+                                                           and not d.get("done_1to1")))
                     out.append(SignalEvent(symbol=symbol, signal=NAME, bar_time=df15.index[k],
                                            price=float(c[k]), detail=d))
                 break

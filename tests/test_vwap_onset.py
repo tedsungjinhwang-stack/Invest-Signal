@@ -568,3 +568,35 @@ def test_done_1to1_line():
     tags = notify._band_tags(d)
     assert any("✅파동완성(직전파동 0.93배)" in t for t in tags)
     assert not any("무효" in t or "38.2%" in t for t in tags)            # 진입 자리는 안 적는다
+
+
+def test_abc_tag_line_and_order():
+    from invest_signal import notify
+    from invest_signal.signals import SignalEvent
+    d = {"stage": "💥되돌림", "retrace": 0.4, "wave_start": 1.0, "wave_top": 1.2,
+         "levels": {"38.2": 1.12}, "abc": True, "fast1h_dist": 0.052}
+    tags = notify._band_tags(d)
+    assert tags[0] == "🔤ABC파동 예상(1h단기선 +5.2%)"
+    assert any("무효" in t for t in tags)                       # 진입 자리는 그대로
+    mk = lambda det: SignalEvent(symbol="X", signal="vwap_onset", bar_time=pd.Timestamp("2026-11-29", tz="UTC"),
+                                 price=1.0, detail=det)
+    assert notify._grade_first(mk({"abc": True})) < notify._grade_first(mk({"grade": "🎯2.618후보"}))
+
+
+
+def test_pullback_abc_flag(monkeypatch):
+    n = 300
+    idx = pd.date_range("2026-11-20", periods=n, freq="15min", tz="UTC")
+    c = np.full(n, 100.0); v = np.full(n, 1000.0)
+    c[290] = 106.0; v[290] = 20000.0
+    c[291:293] = [110.0, 110.0]; c[293:] = 105.0
+    df = pd.DataFrame({"Open": c, "High": c * 1.001, "Low": c * 0.999, "Close": c, "Volume": v}, index=idx)
+    monkeypatch.setattr(vo, "_state", lambda a, b, p: _fake_state(df, True))
+    p = _bp(burst_pullback=0.382, grace_bars=4, burst_abc_min=0.04)
+    monkeypatch.setattr(vo, "_fast1h", lambda d: (np.full(len(d), 100.0), np.ones(len(d))))   # 선 100 · 상승
+    d = vo.pullbacks(df.iloc[:294], df, "XUSDT", p)[0].detail
+    assert d["abc"] and abs(d["fast1h_dist"] - 0.05) < 1e-9                    # 105/100 = +5%
+    monkeypatch.setattr(vo, "_fast1h", lambda d: (np.full(len(d), 102.0), np.ones(len(d))))   # +2.9%
+    assert not vo.pullbacks(df.iloc[:294], df, "XUSDT", p)[0].detail["abc"]
+    monkeypatch.setattr(vo, "_fast1h", lambda d: (np.full(len(d), 100.0), -np.ones(len(d))))  # 수트 하락
+    assert not vo.pullbacks(df.iloc[:294], df, "XUSDT", p)[0].detail["abc"]

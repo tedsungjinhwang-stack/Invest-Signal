@@ -338,6 +338,9 @@ def _band_tags(d: dict) -> list[str]:
     if d.get("stage") == "💥되돌림":
         # ↩️ 💥 뒤 되돌림(11-28) — 지금 몇 % 되돌렸는지 · 1파 · 분할 진입 자리 · 무효선
         lv = d.get("levels") or {}
+        if d.get("abc"):
+            # 🔤 되돌림 봉 종가가 1h 단기 수트(상승)선 +4%+ 위 — 2파 ABC 뒤 1파 고점 돌파 64%(11-29)
+            tags.insert(0, f"🔤ABC파동 예상(1h단기선 {_pct(d['fast1h_dist'])})")
         if d.get("done_1to1"):
             # ✅ 💥 1파가 직전 파동의 1:1 이상을 채운 자리(11-28 · GUN·TAG) — 진입이 아니라 완성 알림
             tags.append(f"{d['done_1to1']}(직전파동 {d['prior_ext']:.2f}배)")
@@ -486,6 +489,8 @@ def _quiet_first(e):
 
 def _grade_first(e) -> int:
     """🎯2.618후보 줄을 칸 맨 위로(11-27 요청) — 상승초입·3파 초입·3파 확정. ⚠️1배형은 맨 아래."""
+    if e.detail.get("abc"):
+        return -1                       # 🔤ABC파동 예상(11-29) — 맨 위
     g = e.detail.get("grade") or e.detail.get("wave_type")
     return 0 if g and g.startswith("🎯") else (2 if g and g.startswith("⚠️") else 1)
 
