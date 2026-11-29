@@ -128,6 +128,7 @@ class Params:
     entry_w3: bool = True           # 🆕3파진입 •
     entry_1h_fast: bool = True      # 🆕1h단기선터치/돌파 •
     entry_fast_touch_up: bool = False   # 11-29 — 터치는 단기 수트가 상승(지지선)일 때만
+    entry_1h_slow_break: bool = True    # 11-29 — False면 💔1h장기선이탈은 안 내고 🧱터치만
     entry_4h_fast: bool = True      # 🆕4h단기선터치/돌파 •
     entry_pullback: bool = True             # 🎯눌림목타점(터치)
     entry_touch_align: tuple = (120, 240, 480)
@@ -849,6 +850,8 @@ def entry_triggers(df1h: pd.DataFrame | None, df4h: pd.DataFrame | None,
                 out.append((ENTRY_1H_MA240, h1.index[t] + hour))
         if params.entry_1h_slow:
             for t, kind in slow_line_events(h1, params.entry_1h_slow_st, params.entry_1h_bars):
+                if kind != "터치" and not params.entry_1h_slow_break:
+                    continue
                 out.append((ENTRY_1H_SLOW_TOUCH if kind == "터치" else ENTRY_1H_SLOW_BREAK,
                             h1.index[t] + hour))
         if params.entry_1h_fast:
