@@ -176,16 +176,18 @@ def parse_klines(rows: list, now_ms: int | None = None,
     keep = rows if include_live else [r for r in rows if int(r[6]) <= now_ms]   # r[6] = closeTime(ms)
     if not keep:
         return pd.DataFrame(columns=["Open", "High", "Low", "Close", "Volume"])
-    df = pd.DataFrame(
-        {
-            "Open": [float(r[1]) for r in keep],
-            "High": [float(r[2]) for r in keep],
-            "Low": [float(r[3]) for r in keep],
-            "Close": [float(r[4]) for r in keep],
-            "Volume": [float(r[5]) for r in keep],
-        },
-        index=pd.to_datetime([int(r[0]) for r in keep], unit="ms", utc=True),
-    )
+    cols = {
+        "Open": [float(r[1]) for r in keep],
+        "High": [float(r[2]) for r in keep],
+        "Low": [float(r[3]) for r in keep],
+        "Close": [float(r[4]) for r in keep],
+        "Volume": [float(r[5]) for r in keep],
+    }
+    if all(len(r) > 10 for r in keep):
+        # 거래대금 · 시장가 매수(테이커) 대금 — 💪매수유지(11-30)
+        cols["QuoteVolume"] = [float(r[7]) for r in keep]
+        cols["TakerBuyQuote"] = [float(r[10]) for r in keep]
+    df = pd.DataFrame(cols, index=pd.to_datetime([int(r[0]) for r in keep], unit="ms", utc=True))
     df.index.name = "OpenTime"
     return df
 
@@ -234,7 +236,7 @@ _STEP_MS = {"1m": 60_000, "3m": 180_000, "5m": 300_000, "15m": 900_000, "30m": 1
             "1h": 3_600_000, "2h": 7_200_000, "4h": 14_400_000, "6h": 21_600_000,
             "8h": 28_800_000, "12h": 43_200_000, "1d": 86_400_000}
 TAIL_MAX = 99                   # 이어 받기 요청 상한 — 100 미만이면 가중치 1
-_cache: dict[tuple, "np.ndarray"] = {}     # (source, symbol, interval) → 마감된 봉 [open_ms, o, h, l, c, v, close_ms]
+_cache: dict[tuple, "np.ndarray"] = {}     # (source, symbol, interval) → 마감된 봉 [open_ms, o, h, l, c, v, close_ms, 거래대금, 테이커 매수 대금]
 _cache_lock = threading.Lock()
 _cache_on = False
 cache_stats = {"tail": 0, "full": 0}
@@ -243,18 +245,31 @@ cache_stats = {"tail": 0, "full": 0}
 def _rows_arr(rows: list):
     import numpy as np
     if not rows:
-        return np.empty((0, 7))
+        return np.empty((0, 9))
+    nan = float("nan")
     return np.array([[float(r[0]), float(r[1]), float(r[2]), float(r[3]), float(r[4]),
-                      float(r[5]), float(r[6])] for r in rows])
+                      float(r[5]), float(r[6]),
+                      float(r[7]) if len(r) > 10 else nan, float(r[10]) if len(r) > 10 else nan]
+                     for r in rows])
+
+
+def _pad9(arr):
+    """11-30 전 캐시(7열)는 거래대금·테이커 열을 NaN으로 채운다 — 처음부터 다시 받지 않게."""
+    import numpy as np
+    if arr.shape[1] >= 9:
+        return arr
+    return np.hstack([arr, np.full((len(arr), 9 - arr.shape[1]), np.nan)])
 
 
 def _arr_df(arr, include_live: bool, now_ms: int) -> pd.DataFrame:
     """parse_klines와 같은 결과 — 배열판."""
+    arr = _pad9(arr)
     keep = arr if include_live else arr[arr[:, 6] <= now_ms]
     if not len(keep):
         return pd.DataFrame(columns=["Open", "High", "Low", "Close", "Volume"])
     df = pd.DataFrame({"Open": keep[:, 1], "High": keep[:, 2], "Low": keep[:, 3],
-                       "Close": keep[:, 4], "Volume": keep[:, 5]},
+                       "Close": keep[:, 4], "Volume": keep[:, 5],
+                       "QuoteVolume": keep[:, 7], "TakerBuyQuote": keep[:, 8]},
                       index=pd.to_datetime(keep[:, 0].astype("int64"), unit="ms", utc=True))
     df.index.name = "OpenTime"
     return df
@@ -299,6 +314,8 @@ def _cached_klines(session, base, path, symbol, source, interval, limit, include
     now_ms = int(time.time() * 1000)
     with _cache_lock:
         old = _cache.get(key)
+    if old is not None:
+        old = _pad9(old)
     if old is not None and len(old) >= limit - 1:
         missing = int((now_ms - (old[-1, 0] + step)) // step) + 1   # 비는 마감 봉 + 진행 중 봉
         if 0 <= missing <= TAIL_MAX - 2:

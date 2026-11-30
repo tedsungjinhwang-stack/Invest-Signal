@@ -104,6 +104,9 @@ class Params:
     # 🔤ABC파동 예상(11-29) — 되돌림 봉 종가가 1h 단기 수트(22×3, 상승) 선보다 이만큼 위면 표시·맨 위.
     # 💥 되돌림 540건: +4%+ 39%가 1파 고점 돌파 64%(앞/뒤 68·62) vs 전체 53%. None이면 끔.
     burst_abc_min: float | None = None
+    # 💪매수유지(11-30) — 되돌림 동안 시장가 매수 비율 − 1파 동안 비율이 이 값 이상이면 표시.
+    # 💥 되돌림 540건: −2%p 이상 177건 1파 고점 돌파 62~72%(앞/뒤 같은 방향) vs 미만 363건 48%. None이면 끔.
+    burst_hold_min: float | None = None
     # 3️⃣ 💥 뒤 3파 확정(11-28) — 💥 뒤 1파 고점을 다시 넘는 15m봉. 🎯2.618형 / ⚠️1배형 판정
     burst_confirm: bool = False
 
@@ -396,6 +399,20 @@ def _fast1h(df15: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
             st["dir"].reindex(key, method="ffill").to_numpy(float))
 
 
+def _buy_hold(df15: pd.DataFrame, w0i: int, ti: int, k: int, min_diff: float) -> dict:
+    """💪매수유지 — 1파(w0i~ti)와 되돌림(ti+1~k) 동안 시장가 매수(테이커) 대금 ÷ 거래대금.
+    열이 없거나 비면(11-30 전 캐시 봉 등) 빈 dict."""
+    if "TakerBuyQuote" not in df15 or "QuoteVolume" not in df15 or k <= ti:
+        return {}
+    tb = df15["TakerBuyQuote"].to_numpy(float)
+    qv = df15["QuoteVolume"].to_numpy(float)
+    seg1, seg2 = slice(w0i, ti + 1), slice(ti + 1, k + 1)
+    if np.isnan(tb[seg1]).any() or np.isnan(tb[seg2]).any() or qv[seg1].sum() <= 0 or qv[seg2].sum() <= 0:
+        return {}
+    r1, r2 = float(tb[seg1].sum() / qv[seg1].sum()), float(tb[seg2].sum() / qv[seg2].sum())
+    return {"taker_w1": r1, "taker_pb": r2, "buy_hold": bool(r2 - r1 >= min_diff)}
+
+
 def _burst_bars(df15: pd.DataFrame, df4h: pd.DataFrame, params: Params):
     """(st, 💥 새 봉 마스크, 거래량 배수, 봉 대금) — 판정 못 하면 None."""
     st = _state(df15, df4h, params)
@@ -502,7 +519,8 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
             continue
         w0i = max(0, t - 96) + int(np.nanargmin(lo[max(0, t - 96):t + 1]))
         w0 = float(lo[w0i])
-        top = float(np.nanmax(hi[w0i:t + 1]))   # 💥 전에 이미 찍은 고점도 1파 고점이다(ACE 11-28 — 펌핑 뒤 음봉 💥)
+        ti = w0i + int(np.nanargmax(hi[w0i:t + 1]))
+        top = float(hi[ti])                      # 💥 전에 이미 찍은 고점도 1파 고점이다(ACE 11-28 — 펌핑 뒤 음봉 💥)
         for k in range(t + 1, min(n, t + win + 1)):
             if lo[k] <= w0:
                 break
@@ -523,10 +541,13 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                         d.update(fast1h_dist=dist, abc=bool(dist is not None and fd[k] > 0
                                                            and dist >= params.burst_abc_min
                                                            and not d.get("done_1to1")))
+                    if params.burst_hold_min is not None:
+                        d.update(_buy_hold(df15, w0i, ti, k, params.burst_hold_min))
                     out.append(SignalEvent(symbol=symbol, signal=NAME, bar_time=df15.index[k],
                                            price=float(c[k]), detail=d))
                 break
-            top = max(top, hi[k])
+            if hi[k] > top:
+                top, ti = hi[k], k
     return out
 
 

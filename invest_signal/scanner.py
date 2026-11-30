@@ -1180,6 +1180,7 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
         burst_pullback=(None if s.get("burst_pullback") is None else float(s["burst_pullback"])),
         burst_pullback_bars=int(s.get("burst_pullback_bars", 96)),
         burst_abc_min=(None if s.get("burst_abc_min") is None else float(s["burst_abc_min"])),
+        burst_hold_min=(None if s.get("burst_hold_min") is None else float(s["burst_hold_min"])),
         burst_confirm=bool(s.get("burst_confirm", False)),
     )
     events, ongoing, thin, falling = [], [], 0, 0

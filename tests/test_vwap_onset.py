@@ -605,3 +605,20 @@ def test_pullback_abc_flag(monkeypatch):
     assert not vo.pullbacks(df.iloc[:294], df, "XUSDT", p)[0].detail["abc"]
     monkeypatch.setattr(vo, "_fast1h", lambda d: (np.full(len(d), 100.0), -np.ones(len(d))))  # 수트 하락
     assert not vo.pullbacks(df.iloc[:294], df, "XUSDT", p)[0].detail["abc"]
+
+
+def test_buy_hold_ratio_and_line():
+    from invest_signal import notify
+    n = 10
+    df = pd.DataFrame({"QuoteVolume": np.full(n, 100.0),
+                       "TakerBuyQuote": [50, 50, 50, 50, 50, 49, 49, 49, 49, 49]},
+                      index=pd.date_range("2026-11-30", periods=n, freq="15min", tz="UTC"))
+    d = vo._buy_hold(df, 0, 4, 9, -0.02)
+    assert abs(d["taker_w1"] - 0.5) < 1e-9 and abs(d["taker_pb"] - 0.49) < 1e-9 and d["buy_hold"]
+    assert not vo._buy_hold(df, 0, 4, 9, 0.0)["buy_hold"]                  # −1%p < 0
+    assert vo._buy_hold(df.drop(columns="TakerBuyQuote"), 0, 4, 9, -0.02) == {}
+    df.iloc[2, 1] = np.nan
+    assert vo._buy_hold(df, 0, 4, 9, -0.02) == {}                          # 옛 캐시 봉(NaN)이면 판정 안 함
+    line = notify._band_tags({"stage": "💥되돌림", "retrace": 0.4, "wave_start": 1.0, "wave_top": 1.2,
+                              "levels": {}, "buy_hold": True, "taker_w1": 0.492, "taker_pb": 0.486})
+    assert line[0] == "💪매수유지(매수 48.6% · 1파 대비 -0.6%p)"
