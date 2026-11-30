@@ -285,7 +285,8 @@ def load_cache(path: str) -> int:
         with gzip.open(path, "rb") as f:
             got = pickle.load(f)
         if isinstance(got, dict):
-            _cache.update(got)
+            # 11-30 전 캐시(7열 — 거래대금·테이커 매수 대금 없음)는 버리고 처음부터 다시 받는다(요청)
+            _cache.update({k: v for k, v in got.items() if getattr(v, "ndim", 0) == 2 and v.shape[1] >= 9})
     except Exception:                           # noqa: BLE001 — 캐시는 없어도 된다
         return 0
     return len(_cache)

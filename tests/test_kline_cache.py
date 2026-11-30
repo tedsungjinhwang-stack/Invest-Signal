@@ -113,3 +113,18 @@ def test_missing_cache_file_is_fine(tmp_path):
     db._cache.clear()
     assert db.load_cache(str(tmp_path / "nope.pkl.gz")) == 0
     db._cache_on = False
+
+
+def test_load_cache_drops_old_7col(tmp_path):
+    import gzip, pickle
+    import numpy as np
+    from invest_signal import data_binance as db
+    p = tmp_path / "c.pkl.gz"
+    with gzip.open(p, "wb") as f:
+        pickle.dump({("fapi", "A", "15m"): np.zeros((3, 7)), ("fapi", "B", "15m"): np.zeros((3, 9))}, f)
+    on, saved = db._cache_on, dict(db._cache)
+    db._cache.clear()
+    try:
+        assert db.load_cache(str(p)) == 1 and ("fapi", "B", "15m") in db._cache
+    finally:
+        db._cache.clear(); db._cache.update(saved); db._cache_on = on
