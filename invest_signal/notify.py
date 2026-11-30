@@ -337,7 +337,6 @@ def _band_tags(d: dict) -> list[str]:
         tags.append(f"무효 {_fmt_price(d['w2_low'])} 이탈")
     if d.get("stage") == "💥되돌림":
         # ↩️ 💥 뒤 되돌림(11-28) — 지금 몇 % 되돌렸는지 · 1파 · 분할 진입 자리 · 무효선
-        lv = d.get("levels") or {}
         if d.get("abc"):
             # 🔤 되돌림 봉 종가가 1h 단기 수트(상승)선 +4%+ 위 — 2파 ABC 뒤 1파 고점 돌파 64%(11-29)
             tags.insert(0, f"🔤ABC파동 예상(1h단기선 {_pct(d['fast1h_dist'])})")
@@ -351,13 +350,7 @@ def _band_tags(d: dict) -> list[str]:
             tags.append(f"{d['done_1to1']}(직전파동 {d['prior_ext']:.2f}배)")
         tags.append(f"↩️💥되돌림 {d['retrace'] * 100:.0f}%"
                     + (f"(💥 {_kst(pd.Timestamp(d['burst_time']))})" if d.get("burst_time") else ""))
-        tags.append(f"1파 {_fmt_price(d['wave_start'])}→{_fmt_price(d['wave_top'])}")
-        if d.get("done_1to1"):
-            pass                        # ✅ 파동 완성 — 진입 자리가 아니니 분할 자리·무효선을 안 적는다
-        else:
-            if lv:
-                tags.append(" · ".join(f"{k}% {_fmt_price(v)}" for k, v in lv.items()))
-            tags.append(f"무효 {_fmt_price(d['wave_start'])} 이탈")
+        # 1파 구간·분할 자리(38.2~78.6%)·무효선은 줄에 안 적는다(11-30 요청)
     if d.get("burst_vol_mult") is not None:
         # 💥 상승초입 자리에서 15m 거래량 폭증(11-25~) — 몇 배였는지와 그 봉 대금
         tags.append(f"💥15m거래량 {d['burst_vol_mult']:.0f}배"

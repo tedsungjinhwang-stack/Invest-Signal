@@ -506,7 +506,7 @@ def test_pullback_alert_on_first_382_retrace(monkeypatch):
     assert d["stage"] == vo.PULLBACK_STAGE and 0.38 <= d["retrace"] < 0.6 and set(d["levels"]) == {"38.2", "50", "61.8", "78.6"}
     assert vo.pullbacks(df.iloc[:299], df, "XUSDT", p) == []            # 지나간 건 안 낸다
     line = " ".join(notify._band_tags(d))
-    assert "↩️💥되돌림" in line and "무효" in line and "61.8%" in line
+    assert "↩️💥되돌림" in line and "무효" not in line and "61.8%" not in line   # 11-30 — 자리·무효선 안 적음
     assert vo.pullbacks(df.iloc[:294], df, "XUSDT", _bp(burst_pullback=None)) == []
 
 
@@ -582,7 +582,7 @@ def test_abc_tag_line_and_order():
          "levels": {"38.2": 1.12}, "abc": True, "fast1h_dist": 0.052}
     tags = notify._band_tags(d)
     assert tags[0] == "🔤ABC파동 예상(1h단기선 +5.2%)"
-    assert any("무효" in t for t in tags)                       # 진입 자리는 그대로
+    assert not any("무효" in t for t in tags)                   # 11-30 — 자리·무효선 안 적음
     mk = lambda det: SignalEvent(symbol="X", signal="vwap_onset", bar_time=pd.Timestamp("2026-11-29", tz="UTC"),
                                  price=1.0, detail=det)
     assert notify._grade_first(mk({"abc": True})) < notify._grade_first(mk({"grade": "🎯2.618후보"}))
