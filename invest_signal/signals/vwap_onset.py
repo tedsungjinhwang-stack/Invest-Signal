@@ -446,7 +446,8 @@ DONE_OVER = "✅파동완성·⛔숏금지"
 DONE_MIN, DONE_MAX = 0.9, 1.7
 
 
-def prior_ext(hi: np.ndarray, lo: np.ndarray, w0i: int, leg: float, lookback: int = 672) -> float | None:
+def prior_ext(hi: np.ndarray, lo: np.ndarray, w0i: int, leg: float, lookback: int = 672,
+              max_age: int = 192, max_retr: float = 0.786) -> float | None:
     """💥 1파가 사실은 **더 큰 흐름의 3파 1:1 완성**인지(11-28 · GUN) — 1파 시작(W0) 전 7일 안의
     최저가 A → 그 뒤 최고가 B를 직전 파동으로 보고, 1파 길이 ÷ (B−A)를 낸다. W0가 A보다 높고
     (B 뒤 23.6%+ 되돌린 2파 저점) 직전 파동이 +5% 이상일 때만, 아니면 None.
@@ -460,9 +461,14 @@ def prior_ext(hi: np.ndarray, lo: np.ndarray, w0i: int, leg: float, lookback: in
     a, w0 = lo[ai], lo[w0i]
     if not a < w0:
         return None
-    b = float(np.nanmax(hi[ai:w0i + 1]))
+    bi = ai + int(np.nanargmax(hi[ai:w0i + 1]))
+    b = float(hi[bi])
     prior = b - a
-    if prior / a < 0.05 or (b - w0) / prior < 0.236:
+    if prior / a < 0.05 or not 0.236 <= (b - w0) / prior <= max_retr:
+        return None
+    if w0i - bi > max_age:
+        # 직전 고점이 1파 시작보다 2일(192봉) 넘게 앞이면 같은 흐름이 아니다(11-30 · SWARMS 5일 전 고점·72% 되돌림
+        # → 그 뒤 2.618형). 💥 되돌림 ✅ 115건 중 2일 안·되돌림 78.6% 이하 75건은 1.618+ 12%, 빠진 40건은 20%.
         return None
     return float(leg / prior)
 

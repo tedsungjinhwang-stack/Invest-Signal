@@ -559,6 +559,11 @@ def test_prior_ext_1to1_done():
     assert vo.prior_ext(hi, lo2, 300, 10.0) is None
     hi3 = hi.copy(); hi3[150] = 104.0                                      # 직전 파동 +5% 미만
     assert vo.prior_ext(hi3, lo, 300, 10.0) is None
+    lo4 = np.full(500, 104.0); hi4 = np.full(500, 106.0)                    # 직전 고점이 2일(192봉) 넘게 앞
+    lo4[50] = 100.0; hi4[100] = 110.0; lo4[300] = 105.0; lo4[301:] = 105.5
+    assert vo.prior_ext(hi4, lo4, 300, 10.0) is None                       # SWARMS 11-30
+    lo5 = lo.copy(); lo5[300] = 101.0                                      # 2파 되돌림 90% > 78.6%
+    assert vo.prior_ext(hi, lo5, 300, 10.0) is None
 
 
 def test_done_1to1_line():
