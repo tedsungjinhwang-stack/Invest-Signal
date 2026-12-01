@@ -104,6 +104,9 @@ class Params:
     # 🔤ABC파동 예상(11-29) — 되돌림 봉 종가가 1h 단기 수트(22×3, 상승) 선보다 이만큼 위면 표시·맨 위.
     # 💥 되돌림 540건: +4%+ 39%가 1파 고점 돌파 64%(앞/뒤 68·62) vs 전체 53%. None이면 끔.
     burst_abc_min: float | None = None
+    # 월초(11-30 · 12-01 JCT): 매달 1일 월 VWAP이 새로 시작해 상단밴드가 VWAP에 붙어 구간 판정이 거의 막힌다.
+    # 이 날수(UTC 1~N일) 동안은 월 대신 분기 VWAP·상단밴드로 판정한다. 0이면 끔.
+    month_start_quarter_days: int = 0
     # 💪매수유지(11-30) — 되돌림 동안 시장가 매수 비율 − 1파 동안 비율이 이 값 이상이면 표시.
     # 💥 되돌림 540건: −2%p 이상 177건 1파 고점 돌파 62~72%(앞/뒤 같은 방향) vs 미만 363건 48%. None이면 끔.
     burst_hold_min: float | None = None
@@ -207,6 +210,12 @@ def _state(df15: pd.DataFrame, df4h: pd.DataFrame,
     band = _band_on_15m(df15, df4h, params.band_anchor, params.band_mult)
     if band is None:
         return None
+    if params.month_start_quarter_days > 0 and params.band_anchor == "M":
+        q = _band_on_15m(df15, df4h, "Q", params.band_mult)
+        if q is not None:
+            early = (df15.index.day <= params.month_start_quarter_days)
+            band = band.copy()
+            band.loc[early, ["vwap", "upper"]] = q.loc[early, ["vwap", "upper"]].to_numpy()
     c = df15["Close"]
     if params.bear_mode == "band":
         bear, bear_known = _between(df15, params, band.upper)
