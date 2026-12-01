@@ -353,7 +353,7 @@ def _band_tags(d: dict) -> list[str]:
         # 1파 구간·분할 자리(38.2~78.6%)·무효선은 줄에 안 적는다(11-30 요청)
     if d.get("burst_vol_mult") is not None:
         # 💥 상승초입 자리에서 15m 거래량 폭증(11-25~) — 몇 배였는지와 그 봉 대금
-        tags.append(f"💥15m거래량 {d['burst_vol_mult']:.0f}배"
+        tags.append(f"💥폭증 {d['burst_vol_mult']:.0f}배"
                     + (f" ${d['burst_bar_usd'] / 1e6:.1f}M" if d.get("burst_bar_usd") else ""))
     if d.get("trend"):
         tags.append(ALIGN_TAG.get(d["trend"], d["trend"]))

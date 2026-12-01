@@ -509,7 +509,7 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
     got = _burst_bars(df15, df4h, params)
     if got is None:
         return []
-    st, new, _, _ = got
+    st, new, mult, _ = got
     hi, lo, c = (df15[k].to_numpy(float) for k in ("High", "Low", "Close"))
     n = len(df15)
     win = int(params.burst_pullback_bars)
@@ -534,7 +534,7 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                              retrace=float((top - lo[k]) / leg),          # 그 봉 저가 기준(알림 기준과 같게)
                              levels={f"{x * 100:g}": float(f"{top - x * leg:.4g}") for x in PULLBACK_LEVELS})
                     ext = prior_ext(hi, lo, w0i, leg)
-                    d.update(prior_ext=ext, done_1to1=_done_tag(ext))
+                    d.update(prior_ext=ext, done_1to1=_done_tag(ext), burst_vol_mult=float(mult.iloc[t]))
                     if params.burst_abc_min is not None:
                         fl, fd = _fast1h(df15)
                         dist = float(c[k] / fl[k] - 1) if not np.isnan(fl[k]) else None

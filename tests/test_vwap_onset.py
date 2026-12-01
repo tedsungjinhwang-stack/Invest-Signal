@@ -404,7 +404,7 @@ def test_burst_fires_inside_onset_zone(monkeypatch):
     e = got[0]
     assert e.detail["stage"] == vo.BURST_STAGE and e.detail["burst_vol_mult"] >= 19
     assert e.dedup_key.endswith("|거래량폭증")
-    assert "💥15m거래량 20배" in " ".join(notify._band_tags(e.detail))
+    assert "💥폭증 20배" in " ".join(notify._band_tags(e.detail))
 
 
 def test_burst_needs_zone_bar_usd_and_enabled(monkeypatch):
@@ -507,6 +507,7 @@ def test_pullback_alert_on_first_382_retrace(monkeypatch):
     assert vo.pullbacks(df.iloc[:299], df, "XUSDT", p) == []            # 지나간 건 안 낸다
     line = " ".join(notify._band_tags(d))
     assert "↩️💥되돌림" in line and "무효" not in line and "61.8%" not in line   # 11-30 — 자리·무효선 안 적음
+    assert "💥폭증 20배" in line                                          # 12-01 — 폭증 배수 표시
     assert vo.pullbacks(df.iloc[:294], df, "XUSDT", _bp(burst_pullback=None)) == []
 
 
