@@ -281,3 +281,16 @@ def test_leader_1h_fast_passes_filters():
     e = SignalEvent(symbol="XUSDT", signal="leader_break", bar_time=pd.Timestamp("2026-11-29", tz="UTC"),
                     price=1.0, detail={"triggers": ["🧲1h240선터치"]})
     assert notify.fire_only([e], always) == []
+
+
+def test_fast_touch_down_only():
+    import numpy as np
+    from invest_signal.signals import leader_break as lb
+    n = 80
+    idx = pd.date_range("2026-11-01", periods=n, freq="1h", tz="UTC")
+    c = np.r_[np.linspace(100, 80, 50), np.linspace(80, 95, 30)]
+    df = pd.DataFrame({"Open": c, "High": c * 1.02, "Low": c * 0.98, "Close": c, "Volume": 1.0}, index=idx)
+    from invest_signal.indicators import supertrend_full
+    d = supertrend_full(df, 22, 3.0)["dir"].to_numpy()
+    for t, kind in lb._fast_events(df, lb.Params(entry_fast_touch_down=True), n):
+        assert kind == "돌파" or d[t] < 0                 # 터치는 하락 수트일 때만

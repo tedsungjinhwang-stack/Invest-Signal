@@ -128,6 +128,7 @@ class Params:
     entry_w3: bool = True           # 🆕3파진입 •
     entry_1h_fast: bool = True      # 🆕1h단기선터치/돌파 •
     entry_fast_touch_up: bool = False   # 11-29 — 터치는 단기 수트가 상승(지지선)일 때만
+    entry_fast_touch_down: bool = False # 12-01 — 터치는 단기 수트가 하락(선이 위 저항선)일 때만
     entry_1h_slow_break: bool = True    # 11-29 — False면 💔1h장기선이탈은 안 내고 🧱터치만
     entry_4h_fast: bool = True      # 🆕4h단기선터치/돌파 •
     entry_pullback: bool = True             # 🎯눌림목타점(터치)
@@ -571,7 +572,8 @@ def _fast_events(df: pd.DataFrame, params: Params, bars: int):
 
     돌파는 단기 수퍼트렌드가 하락→상승으로 뒤집힌 봉, 터치는 봉의 고가~저가가
     단기선을 걸친 봉이다(wave_mark와 같은 정의). 한 봉이 둘 다면 돌파다.
-    entry_fast_touch_up(11-29)이면 터치는 단기 수트가 상승 중(선이 아래 지지선)일 때만.
+    entry_fast_touch_up(11-29)이면 터치는 단기 수트가 상승 중(선이 아래 지지선)일 때만,
+    entry_fast_touch_down(12-01)이면 하락 중(선이 위 저항선)일 때만.
     """
     if len(df) < params.turn_fast_period + 2:
         return []
@@ -585,7 +587,8 @@ def _fast_events(df: pd.DataFrame, params: Params, bars: int):
         if d[t] > 0 and d[t - 1] < 0:
             out.append((t, "돌파"))
         elif (not np.isnan(line[t]) and lo[t] <= line[t] <= hi[t]
-              and (not params.entry_fast_touch_up or d[t] > 0)):
+              and (not params.entry_fast_touch_up or d[t] > 0)
+              and (not params.entry_fast_touch_down or d[t] < 0)):
             out.append((t, "터치"))
     return out
 

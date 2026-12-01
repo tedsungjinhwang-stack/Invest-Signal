@@ -932,7 +932,8 @@ signal:
     # 10-11: ⚡ • 사건은 🎯눌림목타점만 남기고 나머지는 껐다(요청: "3파진입 이런거 싹 없애자")
     entry_w3: false         # 🆕3파진입
     entry_1h_fast: true    # 11-29 ⚡는 1h단기선 돌파·터치 + 🎯타점3(15m 장기 수트)만
-    entry_fast_touch_up: false   # 12-01 — 1h단기선 터치는 수트 방향 상관없이(하락 수트 저항선 터치 포함 · 요청)
+    entry_fast_touch_up: false
+    entry_fast_touch_down: true  # 12-01 — 1h단기선 터치는 하락 수트(선이 위 저항선)에 닿았을 때만(요청)
     entry_4h_fast: false    # 🆕4h단기선터치/돌파
     entry_4h_bars: 1        # 마감된 4h봉 최근 1개 (4h봉 하나를 매시 스캔 넷이 본다)
     rearm_hours: 24         # 같은 종목은 24시간 안에 • 로 다시 안 알린다(↳ 로만)
