@@ -317,9 +317,8 @@ def _band_tags(d: dict) -> list[str]:
         # 3️⃣ 💥 뒤 3파 확정(11-28) — 🎯2.618형 / ⚠️1배형 · 1파 · 2파 되돌림·기간 · 목표가 · 무효선(2파 저점)
         if d.get("wave_type"):
             tags.append(d["wave_type"])
-        if d.get("done_1to1"):
-            # ✅ 💥 1파가 직전 파동의 1:1 이상을 채운 자리(11-28 · GUN·TAG) — 진입이 아니라 완성 알림
-            tags.append(f"{d['done_1to1']}(직전파동 {d['prior_ext']:.2f}배)")
+        # ✅파동완성은 3파 확정 줄에 안 붙인다(12-01 · FOLKS 🎯와 같이 떴다) — 1파 고점을 다시 넘었으면
+        # '💥 구간이 직전 파동의 끝'이라는 판정이 이미 깨진 것이다. 되돌림 줄에만 남긴다.
         tags.append("3️⃣3파확정" + (f"(💥 {_kst(pd.Timestamp(d['burst_time']))})" if d.get("burst_time") else ""))
         tags.append(f"1파 {_fmt_price(d['wave_start'])}→{_fmt_price(d['wave_top'])}({_pct(d['wave1'])})")
         tags.append(f"2파 되돌림 {d['retrace'] * 100:.0f}% · {d['w2_hours']:.1f}h")

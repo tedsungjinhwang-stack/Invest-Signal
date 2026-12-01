@@ -623,3 +623,12 @@ def test_buy_hold_ratio_and_line():
     line = notify._band_tags({"stage": "💥되돌림", "retrace": 0.4, "wave_start": 1.0, "wave_top": 1.2,
                               "levels": {}, "buy_hold": True, "taker_w1": 0.492, "taker_pb": 0.486})
     assert line[0] == "💪매수유지(매수 48.6% · 1파 대비 -0.6%p)"
+
+
+def test_confirm_line_has_no_done_tag():
+    from invest_signal import notify
+    d = {"stage": "💥3파확정", "wave_type": "🎯2.618후보", "burst_time": "2026-12-01T05:30:00+00:00",
+         "wave_start": 2.419, "wave_top": 2.86, "wave1": 0.18, "retrace": 0.27, "w2_hours": 0.5,
+         "targets": [3.184, 3.457, 3.898], "w2_low": 2.743, "prior_ext": 1.92, "done_1to1": vo.DONE_OVER}
+    line = " ".join(notify._band_tags(d))
+    assert "🎯2.618후보" in line and "파동완성" not in line                  # FOLKS 12-01

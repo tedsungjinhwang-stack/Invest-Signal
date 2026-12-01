@@ -635,8 +635,7 @@ def confirms(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
              "burst_vol_mult": float(mult.iloc[t]),
              "wave_type": wave_type(v3_v2, None, w2_1h, retr, day, float(mult.iloc[t])),
              "targets": [float(f"{low + k * leg:.4g}") for k in (1.0, 1.618, 2.618)]}
-        ext = prior_ext(hi, lo, w0i, leg)
-        d.update(prior_ext=ext, done_1to1=_done_tag(ext))
+        d.update(prior_ext=prior_ext(hi, lo, w0i, leg))   # 표시는 안 한다(12-01) — 1파 고점 돌파로 완성 판정은 깨졌다
         out.append(SignalEvent(symbol=symbol, signal=NAME, bar_time=df15.index[ov],
                                price=float(c[ov]), detail=d))
     return out
