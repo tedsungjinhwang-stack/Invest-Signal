@@ -157,7 +157,7 @@ signal:
     bear_st_up: true
     bear_st: [30, 6.0]
     bear_st_tf: 15m         # 장기 수트를 볼 봉 (15m · 30m)
-    bear_st_flip_bars: 96   # 15m × 96 = 24시간 안의 상승 전환
+    bear_st_flip_bars: 192  # 12-01 96 → 192(48시간 안의 상승 전환) — RIVER 25.5h로 빠짐 · 24~48h 추가 174건 고점돌파 56%(지금 53%) · 72h는 28%
     bear_align: [240, 480, 960] # ① 15m 역배열 판정선 (bear_mode: align일 때만)
     bull_align: [120, 240, 480] # ① 15m 정배열 판정선 (bull_enabled: true일 때만)
     bull_enabled: false         # 10-11 요청 — 정배열 쪽은 빼고 역배열 자리만
