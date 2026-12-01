@@ -48,6 +48,7 @@ class Params:
     ma: int = 20                # 15m봉 SMA 기간 (20봉 = 5시간)
     grace_bars: int = 4         # 소급 판정 봉 수 — 15m×4 = 1시간(스캔 주기)
     min_turnover_usd: float = 1_000_000   # 24h 거래대금 하한(유동성)
+    watch_min_turnover_usd: float | None = None   # 12-01 — 이월 감시 종목 하한(None이면 min_turnover_usd)
     watch_days: int = 5         # 상위권에서 밀려난 뒤에도 계속 볼 기간
     max_watch: int = 60         # 한 스캔에서 15m 캔들을 받을 최대 종목 수
     track_break_only: bool = True   # 추적도 '20선 아래'인 동안만 (복귀하면 제외)
@@ -223,7 +224,9 @@ def watch_list(top: list[tuple[str, dict]], recent: dict, symbols: set[str],
     def liquid(sym: str) -> bool:
         if ticker is None:
             return True
-        return (ticker.get(sym) or {}).get("quote_volume", 0) >= params.min_turnover_usd
+        floor = (params.min_turnover_usd if params.watch_min_turnover_usd is None
+                 else params.watch_min_turnover_usd)
+        return (ticker.get(sym) or {}).get("quote_volume", 0) >= floor
 
     carried = sorted((s for s in recent
                       if s not in in_top and s in symbols and liquid(s)),

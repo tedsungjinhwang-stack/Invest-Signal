@@ -294,3 +294,13 @@ def test_fast_touch_down_only():
     d = supertrend_full(df, 22, 3.0)["dir"].to_numpy()
     for t, kind in lb._fast_events(df, lb.Params(entry_fast_touch_down=True), n):
         assert kind == "돌파" or d[t] < 0                 # 터치는 하락 수트일 때만
+
+
+def test_watch_floor_separate():
+    from invest_signal.signals import leader_break as lb
+    tick = {"A": {"quote_volume": 30e6}, "B": {"quote_volume": 8.5e6}, "C": {"quote_volume": 5e6}}
+    p = lb.Params(min_turnover_usd=20e6, watch_min_turnover_usd=8e6, max_watch=10)
+    got = lb.watch_list([("A", tick["A"])], {"B": "2026-11-26", "C": "2026-11-26"}, {"A", "B", "C"}, p, tick)
+    assert [s for s, _ in got] == ["A", "B"]                                  # MANTRA형 $8.5M 이월분은 남는다
+    p2 = lb.Params(min_turnover_usd=20e6, max_watch=10)
+    assert [s for s, _ in lb.watch_list([("A", tick["A"])], {"B": "x"}, {"A", "B"}, p2, tick)] == ["A"]

@@ -190,6 +190,8 @@ def _scan_leader_break(session, source: str, symbols: list, cfg: dict,
         ma=int(s.get("ma", 60)),
         grace_bars=int(s.get("grace_bars", 4)),
         min_turnover_usd=float(s.get("min_turnover_usd", 1_000_000)),
+        watch_min_turnover_usd=(None if s.get("watch_min_turnover_usd") is None
+                                else float(s["watch_min_turnover_usd"])),
         watch_days=int(s.get("watch_days", TRACK_DAYS)),
         max_watch=int(s.get("max_watch", 60)),
         track_break_only=bool(s.get("track_break_only", True)),
@@ -294,7 +296,8 @@ def _scan_leader_break(session, source: str, symbols: list, cfg: dict,
     watched = {w for w, _ in watch}
     stale = [sym for sym in recent if sym in universe and sym not in watched]
     thin = sum(1 for sym in stale
-               if (ticker.get(sym) or {}).get("quote_volume", 0) < params.min_turnover_usd)
+               if (ticker.get(sym) or {}).get("quote_volume", 0)
+               < (params.watch_min_turnover_usd or params.min_turnover_usd))
     if stale:
         log(f"[binance] 크립토 모멘텀 눌림목/이탈 이월분 {len(stale)}종 제외 — "
             f"거래대금 하한 미달 {thin}종 · "
