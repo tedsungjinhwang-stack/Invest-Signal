@@ -263,8 +263,18 @@ def test_onset_only_cfg_keeps_only_vwap_onset():
     c = scanner._onset_only_cfg(cfg)
     assert c["signal"]["vwap_onset"]["enabled"] and c["signal"]["fire2"]["enabled"]
     assert not c["signal"]["leader_break"]["enabled"] and not c["signal"]["whale_exit"]["enabled"]
-    assert c["notify"]["board_always"] is False
-    assert cfg["signal"]["leader_break"]["enabled"]          # 원본은 그대로
+    assert c["notify"]["board_always"] is True                 # 12-02 — 30분 스캔에도 순위표
+    assert c["signal"]["leader_break"]["board_only"]           # ⚡ 판정 없이 티커로 순위표만
+    assert cfg["signal"]["leader_break"]["enabled"] and "board_only" not in cfg["signal"]["leader_break"]   # 원본은 그대로
+
+
+def test_leader_board_only_uses_ticker():
+    cfg = {"signal": {"leader_break": {"enabled": False, "board_only": True, "top_n": 5, "board_top": 5,
+                                       "min_turnover_usd": 8e6}}}
+    tick = {f"S{i}USDT": {"change_pct": i / 100, "quote_volume": 1e7, "last": 1.0} for i in range(10)}
+    tick["THINUSDT"] = {"change_pct": 9.0, "quote_volume": 1e5, "last": 1.0}
+    ev, hold, board = scanner._scan_leader_break(None, "fapi", list(tick), cfg, ticker=tick)
+    assert ev == [] and hold == [] and [b["symbol"] for b in board] == ["S9USDT", "S8USDT", "S7USDT", "S6USDT", "S5USDT"]
 
 
 def test_leader_1h_fast_passes_filters():

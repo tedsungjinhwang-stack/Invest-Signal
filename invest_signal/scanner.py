@@ -183,7 +183,19 @@ def _scan_leader_break(session, source: str, symbols: list, cfg: dict,
     """
     s = (cfg.get("signal") or {}).get("leader_break") or {}
     if not s.get("enabled", True):
-        return [], [], []
+        if not s.get("board_only"):
+            return [], [], []
+        # 30분 스캔(12-02): ⚡ 판정은 끄고 24h 티커로 순위표만 — 캔들을 더 받지 않는다
+        bp = leader_break.Params(top_n=int(s.get("top_n", 10)), board_top=int(s.get("board_top", 10)),
+                                 min_turnover_usd=float(s.get("min_turnover_usd", 1_000_000)))
+        if ticker is None:
+            ticker = _crypto_ticker(session, source, log)
+        if ticker is None:
+            return [], [], []
+        top = leader_break.leaders(ticker, set(symbols), bp)
+        return [], [], [{"symbol": sym, "rank": i + 1, "gain_24h": t["change_pct"],
+                         "price": t.get("last"), "turnover_24h": t.get("quote_volume")}
+                        for i, (sym, t) in enumerate(top[:max(0, bp.board_top)])]
     params = leader_break.Params(
         top_n=int(s.get("top_n", 10)),
         board_top=int(s.get("board_top", 10)),
@@ -1857,7 +1869,9 @@ def _onset_only_cfg(cfg: dict) -> dict:
     for k, v in (c.get("signal") or {}).items():
         if isinstance(v, dict) and k not in ONSET_ONLY_KEEP:
             v["enabled"] = False
-    (c.setdefault("notify", {}))["board_always"] = False
+    lb = (c.get("signal") or {}).get("leader_break")
+    if isinstance(lb, dict):
+        lb["board_only"] = True             # 12-02 — 30분 스캔에도 📈 순위표는 보낸다(티커만)
     return c
 
 
