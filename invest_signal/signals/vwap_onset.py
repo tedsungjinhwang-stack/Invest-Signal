@@ -473,8 +473,17 @@ DONE_OVER = "✅파동완성·⛔숏금지"
 DONE_MIN, DONE_MAX = 0.9, 1.7
 
 
+def _break_start(up1h: np.ndarray | None, w0i: int) -> int | None:
+    """1파 시작(w0i) 전 마지막 1h 장기 수트 하락 전환 봉 — 직전 파동은 그 뒤 저점부터 센다(12-02 · BILL)."""
+    if up1h is None:
+        return None
+    flips = np.flatnonzero(up1h[:-1] & ~up1h[1:]) + 1
+    flips = flips[flips < w0i]
+    return int(flips[-1]) if len(flips) else None
+
+
 def prior_ext(hi: np.ndarray, lo: np.ndarray, w0i: int, leg: float, lookback: int = 672,
-              max_age: int = 192, max_retr: float = 0.786) -> float | None:
+              max_age: int = 192, max_retr: float = 0.786, start: int | None = None) -> float | None:
     """💥 1파가 사실은 **더 큰 흐름의 3파 1:1 완성**인지(11-28 · GUN) — 1파 시작(W0) 전 7일 안의
     최저가 A → 그 뒤 최고가 B를 직전 파동으로 보고, 1파 길이 ÷ (B−A)를 낸다. W0가 A보다 높고
     (B 뒤 23.6%+ 되돌린 2파 저점) 직전 파동이 +5% 이상일 때만, 아니면 None.
@@ -482,7 +491,11 @@ def prior_ext(hi: np.ndarray, lo: np.ndarray, w0i: int, leg: float, lookback: in
     아니라 "✅파동완성" 알림으로만 낸다. 💥 되돌림 538건(10-07~11-28, 7일)에서 0.9~1.15배 48건은
     3파 확정 50%·1배+ 21%(전체 54%·30%), W0 이탈 50%(전체 41%)."""
     a0 = max(0, w0i - lookback)
-    if w0i - 3 - a0 <= 10:
+    if start is not None:
+        # 1h 장기 상승 수트가 깨졌으면 그 전 구조는 무효 — 하락 전환 뒤 저점부터(12-02 · BILL 11-29 저점 → 1.24배).
+        # 💥 되돌림 732건 백테스트에서 7일 최저와 ✅·⛔ 성적이 같아(고점돌파 55%·47~50%) 카운팅이 차트에 가까운 쪽으로.
+        a0 = max(a0, start)
+    if w0i - 3 - a0 <= 4:
         return None
     ai = a0 + int(np.nanargmin(lo[a0:w0i - 3]))
     a, w0 = lo[ai], lo[w0i]
@@ -500,9 +513,9 @@ def prior_ext(hi: np.ndarray, lo: np.ndarray, w0i: int, leg: float, lookback: in
     return float(leg / prior)
 
 
-def prior_len(hi: np.ndarray, lo: np.ndarray, w0i: int) -> float | None:
+def prior_len(hi: np.ndarray, lo: np.ndarray, w0i: int, start: int | None = None) -> float | None:
     """직전 파동 길이(B−A) — prior_ext와 같은 규칙. 없으면 None."""
-    e = prior_ext(hi, lo, w0i, 1.0)
+    e = prior_ext(hi, lo, w0i, 1.0, start=start)
     return None if e is None else 1.0 / e
 
 
@@ -530,7 +543,7 @@ def reaches(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
             continue
         w0i = max(0, t - 96) + int(np.nanargmin(lo[max(0, t - 96):t + 1]))
         w0 = float(lo[w0i])
-        prior = prior_len(hi, lo, w0i)
+        prior = prior_len(hi, lo, w0i, start=_break_start(_st1h_up(df15), w0i))
         if prior is None:
             continue
         top = float(np.nanmax(hi[w0i:t])) if t > w0i else w0
@@ -595,7 +608,7 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                              wave_start=w0, wave_top=float(top),
                              retrace=float((top - lo[k]) / leg),          # 그 봉 저가 기준(알림 기준과 같게)
                              levels={f"{x * 100:g}": float(f"{top - x * leg:.4g}") for x in PULLBACK_LEVELS})
-                    ext = prior_ext(hi, lo, w0i, leg)
+                    ext = prior_ext(hi, lo, w0i, leg, start=_break_start(_st1h_up(df15), w0i))
                     d.update(prior_ext=ext, done_1to1=_done_tag(ext), burst_vol_mult=float(mult.iloc[t]))
                     if params.burst_abc_min is not None:
                         fl, fd = _fast1h(df15)
@@ -697,7 +710,7 @@ def confirms(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
              "burst_vol_mult": float(mult.iloc[t]),
              "wave_type": wave_type(v3_v2, None, w2_1h, retr, day, float(mult.iloc[t])),
              "targets": [float(f"{low + k * leg:.4g}") for k in (1.0, 1.618, 2.618)]}
-        d.update(prior_ext=prior_ext(hi, lo, w0i, leg))   # 표시는 안 한다(12-01) — 1파 고점 돌파로 완성 판정은 깨졌다
+        d.update(prior_ext=prior_ext(hi, lo, w0i, leg, start=_break_start(_st1h_up(df15), w0i)))   # 표시는 안 한다(12-01) — 1파 고점 돌파로 완성 판정은 깨졌다
         out.append(SignalEvent(symbol=symbol, signal=NAME, bar_time=df15.index[ov],
                                price=float(c[ov]), detail=d))
     return out

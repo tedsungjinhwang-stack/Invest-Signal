@@ -645,6 +645,7 @@ def test_reach_1to1(monkeypatch):
     c[396:] = 115.0
     df = pd.DataFrame({"Open": c, "High": c, "Low": c, "Close": c, "Volume": v}, index=idx)
     monkeypatch.setattr(vo, "_state", lambda a, b, p: _fake_state(df, True))
+    monkeypatch.setattr(vo, "_st1h_up", lambda d: np.ones(len(d), bool))   # 1h 장기 수트 계속 상승(깨짐 없음)
     p = _bp(burst_reach=True, grace_bars=4)
     assert vo.reaches(df.iloc[:395], df, "XUSDT", p) == []                  # 아직 1:1 전
     ev = vo.reaches(df.iloc[:396], df, "XUSDT", p)
@@ -652,3 +653,15 @@ def test_reach_1to1(monkeypatch):
     from invest_signal import notify
     assert "🏁파동 1:1 도달" in " ".join(notify._band_tags(ev[0].detail))
     assert vo.reaches(df.iloc[:396], df, "XUSDT", _bp(burst_reach=False)) == []
+
+
+def test_break_start_limits_prior():
+    # 1h 장기 수트가 깨진 뒤 저점부터 센다 — 깨지기 전 더 낮은 저점(A=95)은 안 쓴다
+    lo = np.full(400, 104.0); hi = np.full(400, 106.0)
+    lo[30] = 95.0; lo[120] = 100.0; hi[200] = 110.0; lo[300] = 105.0; lo[301:] = 105.5
+    up = np.ones(400, bool); up[60:80] = False                          # 60번 봉에서 하락 전환
+    assert vo._break_start(up, 300) == 60
+    e_old = vo.prior_ext(hi, lo, 300, 10.0)                               # A=95 → 15
+    e_new = vo.prior_ext(hi, lo, 300, 10.0, start=vo._break_start(up, 300))   # A=100 → 10
+    assert e_old is None or abs(e_old - 10 / 15) < 1e-9
+    assert abs(e_new - 1.0) < 1e-9
