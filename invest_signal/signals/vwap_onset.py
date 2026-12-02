@@ -371,13 +371,20 @@ def grade(df15: pd.DataFrame, t: int) -> str | None:
 
 
 def _h1(df15: pd.DataFrame) -> pd.DataFrame:
+    """15m → 1h. 다 찬 1h봉 + **마지막(진행 중) 1h봉은 지금까지의 15m로**(12-02 · BARD).
+    진행 중 1h봉을 버리면 정시 사이 스캔(:30)에서 그 시간 💥가 1h 장기 수트 판정을 못 받아
+    다음 정시까지 밀렸다(14:00 💥 → 14:15 되돌림이 15:04에). 과거 봉은 예전과 같다."""
     g = df15.resample("1h")
     h1 = g.agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"})
-    return h1[g["Close"].count() == 4].dropna()
+    cnt = g["Close"].count()
+    keep = cnt == 4
+    if len(keep):
+        keep.iloc[-1] = cnt.iloc[-1] > 0
+    return h1[keep].dropna()
 
 
 def _st1h_line(df15: pd.DataFrame) -> np.ndarray:
-    """15m 봉마다 그 봉이 든 1h봉의 1h 장기 수트(30×6) 선 값 — 못 재면 NaN."""
+    """15m 봉마다 그 봉이 든 1h봉(진행 중이면 지금까지)의 1h 장기 수트(30×6) 선 값 — 못 재면 NaN."""
     h1 = _h1(df15)
     if len(h1) < 32:
         return np.full(len(df15), np.nan)
@@ -386,11 +393,8 @@ def _st1h_line(df15: pd.DataFrame) -> np.ndarray:
 
 
 def _st1h_up(df15: pd.DataFrame) -> np.ndarray:
-    """15m 봉마다 '그 봉이 든 1h봉의 1h 장기 수트(30×6)가 상승인가'. 15m를 1h로 묶어 낸다
-    (스캔은 정시+5분이라 소급 봉들의 1h봉은 이미 마감돼 있다)."""
-    g = df15.resample("1h")
-    h1 = g.agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"})
-    h1 = h1[g["Close"].count() == 4].dropna()
+    """15m 봉마다 '그 봉이 든 1h봉(진행 중이면 지금까지)의 1h 장기 수트(30×6)가 상승인가'."""
+    h1 = _h1(df15)
     if len(h1) < 32:
         return np.zeros(len(df15), bool)
     d = supertrend_full(h1, 30, 6.0)["dir"]
@@ -398,7 +402,7 @@ def _st1h_up(df15: pd.DataFrame) -> np.ndarray:
 
 
 def _fast1h(df15: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-    """15m 봉마다 1h 단기 수트(22×3)의 (선, 방향) — 그 봉이 든 1h봉이 아직 안 닫혔으면 직전 닫힌 1h봉 값."""
+    """15m 봉마다 1h 단기 수트(22×3)의 (선, 방향) — 그 봉이 든 1h봉(진행 중이면 지금까지의 15m로 만든 값)."""
     h1 = _h1(df15)
     if len(h1) < 24:
         nan = np.full(len(df15), np.nan)

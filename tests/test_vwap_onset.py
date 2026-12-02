@@ -665,3 +665,13 @@ def test_break_start_limits_prior():
     e_new = vo.prior_ext(hi, lo, 300, 10.0, start=vo._break_start(up, 300))   # A=100 → 10
     assert e_old is None or abs(e_old - 10 / 15) < 1e-9
     assert abs(e_new - 1.0) < 1e-9
+
+
+def test_h1_keeps_live_hour():
+    # 진행 중 1h봉(15m 2개)은 남기고, 가운데 빠진 1h봉은 버린다(12-02 · BARD)
+    idx = pd.date_range("2026-12-02 03:00", periods=10, freq="15min", tz="UTC")
+    df = pd.DataFrame({"Open": 1.0, "High": 1.0, "Low": 1.0, "Close": np.arange(10.0), "Volume": 1.0}, index=idx)
+    h = vo._h1(df)
+    assert list(h.index.strftime("%H:%M")) == ["03:00", "04:00", "05:00"] and h["Close"].iloc[-1] == 9.0
+    h2 = vo._h1(df.drop(idx[5]))                                             # 04:00봉이 3개뿐 → 버림
+    assert list(h2.index.strftime("%H:%M")) == ["03:00", "05:00"]
