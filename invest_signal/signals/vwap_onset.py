@@ -613,7 +613,10 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                              retrace=float((top - lo[k]) / leg),          # 그 봉 저가 기준(알림 기준과 같게)
                              levels={f"{x * 100:g}": float(f"{top - x * leg:.4g}") for x in PULLBACK_LEVELS})
                     ext = prior_ext(hi, lo, w0i, leg, start=_break_start(_st1h_up(df15), w0i))
-                    d.update(prior_ext=ext, done_1to1=_done_tag(ext), burst_vol_mult=float(mult.iloc[t]))
+                    d.update(prior_ext=ext, done_1to1=_done_tag(ext), burst_vol_mult=float(mult.iloc[t]),
+                             # 12-03 — 💥 전 A·B(1h 장기 수트 꺾인 뒤 상승·되돌림)가 없으면 이 되돌림은 B파,
+                             # 있으면 💥가 C파(0.9배 미만이면 진행 중 · 이상이면 ✅파동완성 쪽)
+                             wave_pos=("B" if ext is None else ("C" if ext < DONE_MIN else None)))
                     if params.burst_abc_min is not None:
                         fl, fd = _fast1h(df15)
                         dist = float(c[k] / fl[k] - 1) if not np.isnan(fl[k]) else None

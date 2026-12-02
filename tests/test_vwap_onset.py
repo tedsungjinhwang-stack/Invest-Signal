@@ -675,3 +675,12 @@ def test_h1_keeps_live_hour():
     assert list(h.index.strftime("%H:%M")) == ["03:00", "04:00", "05:00"] and h["Close"].iloc[-1] == 9.0
     h2 = vo._h1(df.drop(idx[5]))                                             # 04:00봉이 3개뿐 → 버림
     assert list(h2.index.strftime("%H:%M")) == ["03:00", "05:00"]
+
+
+def test_wave_pos_tags():
+    from invest_signal import notify
+    base = {"stage": "💥되돌림", "retrace": 0.4, "wave_start": 1.0, "wave_top": 1.2, "levels": {}}
+    assert notify._band_tags(base | {"wave_pos": "B"})[0] == "🅱️B파 되돌림 예상"
+    assert notify._band_tags(base | {"wave_pos": "C", "prior_ext": 0.6})[0] == "⚠️C파 진행 예상(직전파동 0.60배)"
+    t = notify._band_tags(base | {"wave_pos": None, "prior_ext": 1.1, "done_1to1": vo.DONE_1TO1})
+    assert not any("B파" in x or "C파 진행" in x for x in t)

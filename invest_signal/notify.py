@@ -346,6 +346,10 @@ def _band_tags(d: dict) -> list[str]:
         if d.get("abc"):
             # 🔤 되돌림 봉 종가가 1h 단기 수트(상승)선 +4%+ 위 — 2파 ABC 뒤 1파 고점 돌파 64%(11-29)
             tags.insert(0, f"🔤ABC파동 예상(1h단기선 {_pct(d['fast1h_dist'])})")
+        if d.get("wave_pos") == "B":
+            tags.insert(0, "🅱️B파 되돌림 예상")              # 12-03 — 💥가 A파 시작(앞에 A·B 없음)
+        elif d.get("wave_pos") == "C":
+            tags.insert(0, f"⚠️C파 진행 예상(직전파동 {d['prior_ext']:.2f}배)")   # 💥가 이미 C파
         if d.get("buy_hold"):
             # 💪 되돌림 동안 시장가 매수 비율이 1파 때보다 안 줄었다(11-30 · MARSCOIN·SWARMS)
             diff = (d["taker_pb"] - d["taker_w1"]) * 100
