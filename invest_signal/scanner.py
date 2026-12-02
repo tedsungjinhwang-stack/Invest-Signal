@@ -1198,6 +1198,7 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
         burst_abc_min=(None if s.get("burst_abc_min") is None else float(s["burst_abc_min"])),
         month_start_quarter_days=int(s.get("month_start_quarter_days", 0)),
         burst_reach=bool(s.get("burst_reach", False)),
+        burst_score=bool(s.get("burst_score", False)),
         burst_hold_min=(None if s.get("burst_hold_min") is None else float(s["burst_hold_min"])),
         burst_confirm=bool(s.get("burst_confirm", False)),
     )

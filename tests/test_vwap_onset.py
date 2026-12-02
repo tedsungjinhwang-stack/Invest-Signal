@@ -684,3 +684,26 @@ def test_wave_pos_tags():
     assert notify._band_tags(base | {"wave_pos": "C", "prior_ext": 0.6})[0] == "⚠️C파 진행 예상(직전파동 0.60배)"
     t = notify._band_tags(base | {"wave_pos": None, "prior_ext": 1.1, "done_1to1": vo.DONE_1TO1})
     assert not any("B파" in x or "C파 진행" in x for x in t)
+
+
+def test_pullback_score_line_and_order():
+    from invest_signal import notify
+    from invest_signal.signals import SignalEvent
+    d = {"stage": "💥되돌림", "retrace": 0.42, "wave_start": 1.0, "wave_top": 1.2, "levels": {}, "wave_pos": "B",
+         "score": 3, "score_parts": ["RSI", "ABC", "매수유지"], "rsi1h": 71.2, "fast1h_dist": 0.055,
+         "abc": True, "buy_hold": True, "taker_w1": 0.5, "taker_pb": 0.49}
+    tags = notify._band_tags(d)
+    assert tags[:2] == ["🅱️B파 되돌림 예상", "⭐3파 기대 3/4(RSI1h 71 · ABC +5.5% · 매수유지)"]
+    assert not any("🔤" in t or "💪" in t for t in tags)                    # 점수 안으로 합쳤다
+    mk = lambda det: SignalEvent(symbol="X", signal="vwap_onset", bar_time=pd.Timestamp("2026-12-03", tz="UTC"),
+                                 price=1.0, detail=det)
+    assert notify._grade_first(mk({"score": 4})) < notify._grade_first(mk({"score": 2})) < notify._grade_first(mk({"score": 0}))
+
+
+def test_pullback_score_parts(monkeypatch):
+    n = 300
+    idx = pd.date_range("2026-11-20", periods=n, freq="15min", tz="UTC")
+    df = pd.DataFrame({"Open": 1.0, "High": 1.0, "Low": 1.0, "Close": np.full(n, 1.15), "Volume": 1.0}, index=idx)
+    monkeypatch.setattr(vo, "_rsi1h", lambda d: np.full(len(d), 70.0))
+    got = vo._pullback_score(df, 299, {"abc": True, "buy_hold": False}, 1.2, 0.2, vo.Params())
+    assert got["score"] == 3 and got["score_parts"] == ["RSI", "ABC", "꼬리회복"] and abs(got["close_retr"] - 0.25) < 1e-9

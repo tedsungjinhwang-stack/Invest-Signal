@@ -343,18 +343,31 @@ def _band_tags(d: dict) -> list[str]:
             tags.append(" · ".join(f"{k}배 {_fmt_price(v)}" for k, v in lv.items()))
     if d.get("stage") == "💥되돌림":
         # ↩️ 💥 뒤 되돌림(11-28) — 지금 몇 % 되돌렸는지 · 1파 · 분할 진입 자리 · 무효선
-        if d.get("abc"):
-            # 🔤 되돌림 봉 종가가 1h 단기 수트(상승)선 +4%+ 위 — 2파 ABC 뒤 1파 고점 돌파 64%(11-29)
-            tags.insert(0, f"🔤ABC파동 예상(1h단기선 {_pct(d['fast1h_dist'])})")
+        head = []
         if d.get("wave_pos") == "B":
-            tags.insert(0, "🅱️B파 되돌림 예상")              # 12-03 — 💥가 A파 시작(앞에 A·B 없음)
+            head.append("🅱️B파 되돌림 예상")              # 12-03 — 💥가 A파 시작(앞에 A·B 없음)
         elif d.get("wave_pos") == "C":
-            tags.insert(0, f"⚠️C파 진행 예상(직전파동 {d['prior_ext']:.2f}배)")   # 💥가 이미 C파
-        if d.get("buy_hold"):
-            # 💪 되돌림 동안 시장가 매수 비율이 1파 때보다 안 줄었다(11-30 · MARSCOIN·SWARMS)
-            diff = (d["taker_pb"] - d["taker_w1"]) * 100
-            tags.insert(1 if d.get("abc") else 0,
-                        f"💪매수유지(매수 {d['taker_pb'] * 100:.1f}% · 1파 대비 {diff:+.1f}%p)")
+            head.append(f"⚠️C파 진행 예상(직전파동 {d['prior_ext']:.2f}배)")   # 💥가 이미 C파
+        if d.get("score") is not None:
+            # ⭐ 3파 기대 점수(12-03) — RSI1h 65+ · ABC(1h단기선 +4%) · 꼬리회복 · 매수유지 중 몇 개
+            parts = []
+            for p in d.get("score_parts") or ():
+                if p == "RSI" and d.get("rsi1h") is not None:
+                    parts.append(f"RSI1h {d['rsi1h']:.0f}")
+                elif p == "ABC" and d.get("fast1h_dist") is not None:
+                    parts.append(f"ABC {_pct(d['fast1h_dist'])}")
+                else:
+                    parts.append(p)
+            head.append(f"⭐3파 기대 {d['score']}/4" + (f"({' · '.join(parts)})" if parts else ""))
+        else:
+            if d.get("abc"):
+                # 🔤 되돌림 봉 종가가 1h 단기 수트(상승)선 +4%+ 위 — 2파 ABC 뒤 1파 고점 돌파 64%(11-29)
+                head.append(f"🔤ABC파동 예상(1h단기선 {_pct(d['fast1h_dist'])})")
+            if d.get("buy_hold"):
+                # 💪 되돌림 동안 시장가 매수 비율이 1파 때보다 안 줄었다(11-30 · MARSCOIN·SWARMS)
+                diff = (d["taker_pb"] - d["taker_w1"]) * 100
+                head.append(f"💪매수유지(매수 {d['taker_pb'] * 100:.1f}% · 1파 대비 {diff:+.1f}%p)")
+        tags[0:0] = head
         if d.get("done_1to1"):
             # ✅ 💥 1파가 직전 파동의 1:1 이상을 채운 자리(11-28 · GUN·TAG) — 진입이 아니라 완성 알림
             tags.append(f"{d['done_1to1']}(직전파동 {d['prior_ext']:.2f}배)")
@@ -497,6 +510,8 @@ def _quiet_first(e):
 
 def _grade_first(e) -> int:
     """🎯2.618후보 줄을 칸 맨 위로(11-27 요청) — 상승초입·3파 초입·3파 확정. ⚠️1배형은 맨 아래."""
+    if e.detail.get("score") is not None:
+        return -e.detail["score"]           # ⭐3파 기대 점수 높은 순(12-03)
     abc, hold = bool(e.detail.get("abc")), bool(e.detail.get("buy_hold"))
     if abc or hold:
         return -3 if abc and hold else (-2 if abc else -1)   # 🔤ABC(11-29)·💪매수유지(11-30) — 맨 위, 둘 다면 더 위

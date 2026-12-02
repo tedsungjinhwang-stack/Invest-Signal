@@ -107,6 +107,7 @@ class Params:
     # 월초(11-30 · 12-01 JCT): 매달 1일 월 VWAP이 새로 시작해 상단밴드가 VWAP에 붙어 구간 판정이 거의 막힌다.
     # 이 날수(UTC 1~N일) 동안은 월 대신 분기 VWAP·상단밴드로 판정한다. 0이면 끔.
     month_start_quarter_days: int = 0
+    burst_score: bool = False           # ⭐3파 기대 점수(12-03) — 되돌림 줄에 표시·정렬
     burst_reach: bool = False           # 🏁 💥 1파가 직전 파동 1:1에 닿은 봉 알림(12-02)
     # 💪매수유지(11-30) — 되돌림 동안 시장가 매수 비율 − 1파 동안 비율이 이 값 이상이면 표시.
     # 💥 되돌림 540건: −2%p 이상 177건 1파 고점 돌파 62~72%(앞/뒤 같은 방향) vs 미만 363건 48%. None이면 끔.
@@ -413,6 +414,45 @@ def _fast1h(df15: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
             st["dir"].reindex(key, method="ffill").to_numpy(float))
 
 
+def _rsi1h(df15: pd.DataFrame) -> np.ndarray:
+    """15m 봉마다 그 봉이 든 1h봉(진행 중이면 지금까지)의 RSI(14)."""
+    h1 = _h1(df15)
+    if len(h1) < 16:
+        return np.full(len(df15), np.nan)
+    d = h1["Close"].diff()
+    up = d.clip(lower=0).ewm(alpha=1 / 14).mean()
+    dn = (-d.clip(upper=0)).ewm(alpha=1 / 14).mean()
+    r = 100 - 100 / (1 + up / dn)
+    return r.reindex(df15.index.floor("1h")).to_numpy(float)
+
+
+SCORE_PARTS = ("RSI", "ABC", "꼬리회복", "매수유지")
+
+
+def _pullback_score(df15: pd.DataFrame, k: int, d: dict, top: float, leg: float, params: Params) -> dict:
+    """⭐3파 기대 점수(12-03) — 되돌림 알림 봉에서 넷 중 몇 개를 채웠나.
+    💥 되돌림 1,458건(08-05~11-28) 1파 고점 돌파: 4개 81%(8·9·10·11월 81/80/79/83) · 3개 70% ·
+    2개 57% · 0~1개 53%. 각 조건은 매달 같은 방향이었다. 몇 배까지 갈지(1.618·2.618)는 못 가른다.
+      RSI      1h RSI(14) ≥ 65            (65+ 69% vs 55 미만 44%)
+      ABC      1h 단기 수트 상승 · 종가가 선 +4%+ 위   (66%)
+      꼬리회복  알림 봉 종가 되돌림 < 35%(저가로 38.2%를 찍고 종가는 회복)  (67% vs 42%+ 47%)
+      매수유지  되돌림 시장가 매수 비율이 1파 대비 2%p 넘게 안 줄었다  (61%)"""
+    r = _rsi1h(df15)[k]
+    if "abc" in d:
+        abc = bool(d["abc"])
+    else:
+        fl, fd = _fast1h(df15)
+        abc = bool(not np.isnan(fl[k]) and fd[k] > 0 and df15["Close"].iat[k] / fl[k] - 1 >= 0.04)
+    close_retr = float((top - df15["Close"].iat[k]) / leg)
+    hold = d.get("buy_hold")
+    if hold is None:
+        hold = bool(_buy_hold(df15, *d["_seg"], -0.02).get("buy_hold")) if "_seg" in d else False
+    parts = {"RSI": bool(not np.isnan(r) and r >= 65), "ABC": abc, "꼬리회복": close_retr < 0.35,
+             "매수유지": bool(hold)}
+    return {"rsi1h": None if np.isnan(r) else float(r), "close_retr": close_retr,
+            "score": int(sum(parts.values())), "score_parts": [p for p in SCORE_PARTS if parts[p]]}
+
+
 def _buy_hold(df15: pd.DataFrame, w0i: int, ti: int, k: int, min_diff: float) -> dict:
     """💪매수유지 — 1파(w0i~ti)와 되돌림(ti+1~k) 동안 시장가 매수(테이커) 대금 ÷ 거래대금.
     열이 없거나 비면(11-30 전 캐시 봉 등) 빈 dict."""
@@ -625,6 +665,8 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                                                            and not d.get("done_1to1")))
                     if params.burst_hold_min is not None:
                         d.update(_buy_hold(df15, w0i, ti, k, params.burst_hold_min))
+                    if params.burst_score:
+                        d.update(_pullback_score(df15, k, d, top, leg, params))
                     out.append(SignalEvent(symbol=symbol, signal=NAME, bar_time=df15.index[k],
                                            price=float(c[k]), detail=d))
                 break
