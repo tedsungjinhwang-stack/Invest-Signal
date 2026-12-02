@@ -632,3 +632,23 @@ def test_confirm_line_has_no_done_tag():
          "targets": [3.184, 3.457, 3.898], "w2_low": 2.743, "prior_ext": 1.92, "done_1to1": vo.DONE_OVER}
     line = " ".join(notify._band_tags(d))
     assert "🎯2.618후보" in line and "파동완성" not in line                  # FOLKS 12-01
+
+
+def test_reach_1to1(monkeypatch):
+    # 직전 파동 100→110, 2파 105, 💥 뒤 1파가 105→115(1:1) 닿는 봉에서 🏁
+    n = 400
+    idx = pd.date_range("2026-11-20", periods=n, freq="15min", tz="UTC")
+    c = np.full(n, 104.0); v = np.full(n, 1000.0)
+    c[220] = 100.0; c[260] = 110.0; c[300:] = 105.0
+    c[392] = 108.0; v[392] = 20000.0                 # 💥
+    c[393:396] = [111.0, 113.0, 115.5]               # 395번 봉에서 1:1(115) 넘음
+    c[396:] = 115.0
+    df = pd.DataFrame({"Open": c, "High": c, "Low": c, "Close": c, "Volume": v}, index=idx)
+    monkeypatch.setattr(vo, "_state", lambda a, b, p: _fake_state(df, True))
+    p = _bp(burst_reach=True, grace_bars=4)
+    assert vo.reaches(df.iloc[:395], df, "XUSDT", p) == []                  # 아직 1:1 전
+    ev = vo.reaches(df.iloc[:396], df, "XUSDT", p)
+    assert len(ev) == 1 and ev[0].bar_time == idx[395] and ev[0].detail["stage"] == vo.REACH_STAGE
+    from invest_signal import notify
+    assert "🏁파동 1:1 도달" in " ".join(notify._band_tags(ev[0].detail))
+    assert vo.reaches(df.iloc[:396], df, "XUSDT", _bp(burst_reach=False)) == []

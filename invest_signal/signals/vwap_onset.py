@@ -107,6 +107,7 @@ class Params:
     # 월초(11-30 · 12-01 JCT): 매달 1일 월 VWAP이 새로 시작해 상단밴드가 VWAP에 붙어 구간 판정이 거의 막힌다.
     # 이 날수(UTC 1~N일) 동안은 월 대신 분기 VWAP·상단밴드로 판정한다. 0이면 끔.
     month_start_quarter_days: int = 0
+    burst_reach: bool = False           # 🏁 💥 1파가 직전 파동 1:1에 닿은 봉 알림(12-02)
     # 💪매수유지(11-30) — 되돌림 동안 시장가 매수 비율 − 1파 동안 비율이 이 값 이상이면 표시.
     # 💥 되돌림 540건: −2%p 이상 177건 1파 고점 돌파 62~72%(앞/뒤 같은 방향) vs 미만 363건 48%. None이면 끔.
     burst_hold_min: float | None = None
@@ -497,6 +498,58 @@ def prior_ext(hi: np.ndarray, lo: np.ndarray, w0i: int, leg: float, lookback: in
         # → 그 뒤 2.618형). 💥 되돌림 ✅ 115건 중 2일 안·되돌림 78.6% 이하 75건은 1.618+ 12%, 빠진 40건은 20%.
         return None
     return float(leg / prior)
+
+
+def prior_len(hi: np.ndarray, lo: np.ndarray, w0i: int) -> float | None:
+    """직전 파동 길이(B−A) — prior_ext와 같은 규칙. 없으면 None."""
+    e = prior_ext(hi, lo, w0i, 1.0)
+    return None if e is None else 1.0 / e
+
+
+REACH_STAGE = "💥1:1도달"
+REACH_LEVELS = (1.0, 1.272, 1.618)
+
+
+def reaches(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
+            params: Params = Params()) -> list[SignalEvent]:
+    """🏁 💥 1파가 직전 파동의 1:1에 닿은 첫 15m봉(12-02 · BILL — 05시 고점에서 받았어야 했다).
+    1파 시작·직전 파동은 ✅파동완성과 같은 규칙. 💥부터 24h 안, 38.2% 되돌림·1파 시작 이탈 전까지만 본다.
+    마지막 grace_bars+1봉 안이면 낸다(진입이 아니라 '파동 완성 구간에 들어왔다'는 알림)."""
+    if not (params.burst_enabled and params.burst_reach):
+        return []
+    got = _burst_bars(df15, df4h, params)
+    if got is None:
+        return []
+    st, new, mult, _ = got
+    hi, lo, c = (df15[k].to_numpy(float) for k in ("High", "Low", "Close"))
+    n = len(df15)
+    win = int(params.burst_pullback_bars)
+    out = []
+    for t in np.flatnonzero(new):
+        if t < n - 1 - win - params.grace_bars - 1:
+            continue
+        w0i = max(0, t - 96) + int(np.nanargmin(lo[max(0, t - 96):t + 1]))
+        w0 = float(lo[w0i])
+        prior = prior_len(hi, lo, w0i)
+        if prior is None:
+            continue
+        top = float(np.nanmax(hi[w0i:t])) if t > w0i else w0
+        for k in range(t, min(n, t + win + 1)):
+            if lo[k] <= w0:
+                break
+            top = max(top, hi[k])
+            if top - w0 >= prior * REACH_LEVELS[0]:
+                if k >= n - 1 - params.grace_bars:
+                    d = _detail(st.iloc[k], params)
+                    d.update(stage=REACH_STAGE, burst_time=df15.index[t].isoformat(), wave_start=w0,
+                             wave_top=float(top), prior_ext=float((top - w0) / prior), burst_vol_mult=float(mult.iloc[t]),
+                             levels={f"{x:g}": float(f"{w0 + x * prior:.4g}") for x in REACH_LEVELS})
+                    out.append(SignalEvent(symbol=symbol, signal=NAME, bar_time=df15.index[k],
+                                           price=float(c[k]), detail=d))
+                break
+            if top / w0 - 1 >= 0.05 and lo[k] <= top - (params.burst_pullback or 0.382) * (top - w0):
+                break                       # 1:1 전에 38.2% 되돌림 — 그건 ↩️되돌림 몫
+    return out
 
 
 def _done_tag(ext: float | None) -> str | None:

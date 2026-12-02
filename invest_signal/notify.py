@@ -334,6 +334,13 @@ def _band_tags(d: dict) -> list[str]:
         t1, t2, t3 = d["targets"]
         tags.append(f"목표 1배 {_fmt_price(t1)} · 1.618배 {_fmt_price(t2)} · 2.618배 {_fmt_price(t3)}")
         tags.append(f"무효 {_fmt_price(d['w2_low'])} 이탈")
+    if d.get("stage") == "💥1:1도달":
+        # 🏁 💥 1파가 직전 파동 1:1에 닿았다(12-02 · BILL) — 진입이 아니라 파동 완성 구간 알림
+        lv = d.get("levels") or {}
+        tags.append(f"🏁파동 1:1 도달(직전파동 {d['prior_ext']:.2f}배"
+                    + (f" · 💥 {_kst(pd.Timestamp(d['burst_time']))}" if d.get("burst_time") else "") + ")")
+        if lv:
+            tags.append(" · ".join(f"{k}배 {_fmt_price(v)}" for k, v in lv.items()))
     if d.get("stage") == "💥되돌림":
         # ↩️ 💥 뒤 되돌림(11-28) — 지금 몇 % 되돌렸는지 · 1파 · 분할 진입 자리 · 무효선
         if d.get("abc"):

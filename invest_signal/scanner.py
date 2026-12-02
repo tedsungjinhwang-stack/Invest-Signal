@@ -1185,6 +1185,7 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
         burst_pullback_bars=int(s.get("burst_pullback_bars", 96)),
         burst_abc_min=(None if s.get("burst_abc_min") is None else float(s["burst_abc_min"])),
         month_start_quarter_days=int(s.get("month_start_quarter_days", 0)),
+        burst_reach=bool(s.get("burst_reach", False)),
         burst_hold_min=(None if s.get("burst_hold_min") is None else float(s["burst_hold_min"])),
         burst_confirm=bool(s.get("burst_confirm", False)),
     )
@@ -1198,7 +1199,7 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
         turn = stat.get("quote_volume")
         floor = (params.burst_min_turnover_usd
                  if ev.detail.get("stage") in (vwap_onset.BURST_STAGE, vwap_onset.PULLBACK_STAGE,
-                                               vwap_onset.CONFIRM_STAGE)
+                                               vwap_onset.CONFIRM_STAGE, vwap_onset.REACH_STAGE)
                  else params.min_turnover_usd)
         if turn is not None and turn < floor:
             thin += 1
@@ -1248,12 +1249,16 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
             if stamp(ev):
                 events.append(ev)
                 burst_n += 1
+        for ev in vwap_onset.reaches(df15, df4, sym, params):
+            if stamp(ev):
+                events.append(ev)
+                burst_n += 1
         if entry_on and not got:
             held = vwap_onset.tracking(df15, df4, sym, params)
             if held is not None and stamp(held):
                 ongoing.append(held)
     if events or ongoing or thin or falling:
-        log(f"[binance] 상승초입 {len(events) - burst_n}건 · 💥(폭증·되돌림·3파확정) {burst_n}건 · 추적 {len(ongoing)}건"
+        log(f"[binance] 상승초입 {len(events) - burst_n}건 · 💥(폭증·되돌림·3파확정·1:1도달) {burst_n}건 · 추적 {len(ongoing)}건"
             + (f" · 거래대금 하한 미달 {thin}건 제외" if thin else "")
             + (f" · 24h 하락 {falling}건 제외" if falling else "")
             + (f" (15m {params.bear_lower_ma}선<종가<"
