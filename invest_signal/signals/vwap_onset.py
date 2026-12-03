@@ -594,6 +594,10 @@ def reaches(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
         for k in range(t, min(n, t + win + 1)):
             if lo[k] <= w0:
                 break
+            # 1:1 전에 38.2% 되돌림이 먼저 왔으면 그건 ↩️되돌림 몫 — **그 봉 전까지의 고점**으로 본다
+            # (12-03 · MARSCOIN: 💥 봉 자신의 아래꼬리를 되돌림으로 잡아 🏁가 안 나갔다)
+            if k > t and top / w0 - 1 >= 0.05 and lo[k] <= top - (params.burst_pullback or 0.382) * (top - w0):
+                break
             top = max(top, hi[k])
             if top - w0 >= prior * REACH_LEVELS[0]:
                 if k >= n - 1 - params.grace_bars:
@@ -604,8 +608,6 @@ def reaches(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                     out.append(SignalEvent(symbol=symbol, signal=NAME, bar_time=df15.index[k],
                                            price=float(c[k]), detail=d))
                 break
-            if top / w0 - 1 >= 0.05 and lo[k] <= top - (params.burst_pullback or 0.382) * (top - w0):
-                break                       # 1:1 전에 38.2% 되돌림 — 그건 ↩️되돌림 몫
     return out
 
 

@@ -707,3 +707,19 @@ def test_pullback_score_parts(monkeypatch):
     monkeypatch.setattr(vo, "_rsi1h", lambda d: np.full(len(d), 70.0))
     got = vo._pullback_score(df, 299, {"abc": True, "buy_hold": False}, 1.2, 0.2, vo.Params())
     assert got["score"] == 3 and got["score_parts"] == ["RSI", "ABC", "꼬리회복"] and abs(got["close_retr"] - 0.25) < 1e-9
+
+
+def test_reach_ignores_burst_bar_wick(monkeypatch):
+    # 💥 봉 자신의 아래꼬리가 38.2% 아래여도 되돌림으로 치지 않는다(12-03 · MARSCOIN)
+    n = 400
+    idx = pd.date_range("2026-11-20", periods=n, freq="15min", tz="UTC")
+    c = np.full(n, 104.0); v = np.full(n, 1000.0)
+    c[220] = 100.0; c[260] = 110.0; c[300:] = 105.0
+    c[392] = 108.0; v[392] = 20000.0
+    c[393:396] = [111.0, 113.0, 115.5]; c[396:] = 115.0
+    hi = c.copy(); lo = c.copy(); lo[392] = 105.2               # 💥 봉이 아래로 길게(시작 근처까지) 찍음
+    df = pd.DataFrame({"Open": c, "High": hi, "Low": lo, "Close": c, "Volume": v}, index=idx)
+    monkeypatch.setattr(vo, "_state", lambda a, b, p: _fake_state(df, True))
+    monkeypatch.setattr(vo, "_st1h_up", lambda d: np.ones(len(d), bool))
+    ev = vo.reaches(df.iloc[:396], df, "XUSDT", _bp(burst_reach=True, grace_bars=4))
+    assert len(ev) == 1 and ev[0].bar_time == idx[395]
