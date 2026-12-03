@@ -723,3 +723,12 @@ def test_reach_ignores_burst_bar_wick(monkeypatch):
     monkeypatch.setattr(vo, "_st1h_up", lambda d: np.ones(len(d), bool))
     ev = vo.reaches(df.iloc[:396], df, "XUSDT", _bp(burst_reach=True, grace_bars=4))
     assert len(ev) == 1 and ev[0].bar_time == idx[395]
+
+
+def test_prior_ext_uses_true_w2():
+    # B 뒤 24h 밖에서 85%까지 빠졌다가 올라온 W0 — 실제 2파 되돌림이 78.6%를 넘어 A·B는 깨진 것(12-03)
+    lo = np.full(400, 104.0); hi = np.full(400, 106.0)
+    lo[50] = 100.0; hi[150] = 110.0; lo[200] = 101.5; lo[300] = 105.0; lo[301:] = 105.5
+    assert vo.prior_ext(hi, lo, 300, 10.0) is None
+    lo[200] = 104.0
+    assert abs(vo.prior_ext(hi, lo, 300, 10.0) - 1.0) < 1e-9

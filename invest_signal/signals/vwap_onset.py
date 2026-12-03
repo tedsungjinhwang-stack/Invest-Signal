@@ -548,7 +548,10 @@ def prior_ext(hi: np.ndarray, lo: np.ndarray, w0i: int, leg: float, lookback: in
     bi = ai + int(np.nanargmax(hi[ai:w0i + 1]))
     b = float(hi[bi])
     prior = b - a
-    if prior / a < 0.05 or not 0.236 <= (b - w0) / prior <= max_retr:
+    # 2파 되돌림은 B 뒤 실제 최저(B~W0)로 잰다 — W0(💥 전 24h 최저)보다 앞에서 더 깊이 빠졌으면 그게 2파 저점이고,
+    # 78.6%를 넘게 빠졌으면 A·B 구조는 깨진 것(12-03 로직 점검)
+    w2 = float(np.nanmin(lo[bi:w0i + 1]))
+    if prior / a < 0.05 or not 0.236 <= (b - w2) / prior <= max_retr:
         return None
     if w0i - bi > max_age:
         # 직전 고점이 1파 시작보다 2일(192봉) 넘게 앞이면 같은 흐름이 아니다(11-30 · SWARMS 5일 전 고점·72% 되돌림
@@ -724,19 +727,24 @@ def confirms(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
         ti = w0i + int(np.nanargmax(hi[w0i:t + 1]))   # 💥 전에 찍은 고점 포함(ACE 11-28)
         top, w1i = hi[ti], None
         for k in range(t + 1, min(n, t + 192)):
-            if hi[k] > top:
-                top, ti = hi[k], k
             if lo[k] <= w0:
                 break
+            # 23.6% 되돌림은 **그 봉 전까지의 고점**으로 본다 — 한 봉 안에서 고가·저가 순서를 모른다
+            # (12-03 · 🏁 MARSCOIN과 같은 같은-봉 문제)
             if lo[k] <= top - 0.236 * (top - w0):
                 w1i = ti
                 break
+            if hi[k] > top:
+                top, ti = hi[k], k
         if w1i is None:
             continue
         w1 = hi[w1i]
         low, lowi, ov = np.inf, None, None
         for k in range(w1i + 1, min(n, w1i + 672)):
             if lo[k] <= w0:
+                break
+            if hi[k] > w1 and lowi is not None:
+                ov = k                      # 확정 봉 저가는 2파 저점에 안 넣는다(같은 봉 순서 모름 · 12-03)
                 break
             if lo[k] < low:
                 low, lowi = lo[k], k
