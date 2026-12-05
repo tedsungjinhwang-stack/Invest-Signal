@@ -514,7 +514,7 @@ PULLBACK_STAGE = "💥되돌림"
 PULLBACK_LEVELS = (0.382, 0.5, 0.618, 0.786)
 DONE_1TO1 = "✅파동완성"
 DONE_OVER = "✅파동완성·⛔숏금지"
-DONE_MIN, DONE_MAX = 0.9, 1.7
+DONE_MIN, DONE_MAX = 0.786, 1.7     # 12-05 0.9 → 0.786(요청 · TAKE C파 0.90배 → 1:0.786 완성으로 본다)
 
 
 def _break_start(up1h: np.ndarray | None, w0i: int) -> int | None:
@@ -649,7 +649,7 @@ def reaches(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
 
 
 def _done_tag(ext: float | None) -> str | None:
-    """0.9~1.7배 ✅파동완성 — 그 💥 되돌림 112건은 C파 시작 이탈 46%(전체 42%, 앞/뒤 달 45/46%).
+    """0.786~1.7배 ✅파동완성(12-05 0.9 → 0.786) — 0.9~1.7배 💥 되돌림 112건은 C파 시작 이탈 46%(전체 42%, 앞/뒤 달 45/46%).
     1.7배 초과 ✅파동완성·⛔숏금지 — 95건 이탈 41%·1배+ 33%로 평범하다(새 큰 파동일 수 있어 숏도 말린다)."""
     if ext is None or ext < DONE_MIN:
         return None
