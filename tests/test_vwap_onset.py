@@ -738,10 +738,10 @@ def test_inner_ab_needs_downtrend_touch():
     # W0 100 → A 200(하락 1h 장기선 150 돌파) → B 162(38%) → 💥 — A·B 인정(12-05 · TAKE)
     n = 60
     hi = np.full(n, 110.0); lo = np.full(n, 105.0)
-    lo[5] = 100.0; hi[10] = 200.0; lo[11:40] = 170.0; lo[20] = 162.0; hi[11:] = 175.0
+    lo[5] = 100.0; hi[10] = 200.0; lo[11:] = 170.0; lo[20] = 162.0; hi[11:] = 175.0
     line = np.full(n, 150.0); up = np.zeros(n, bool)
     assert vo.inner_ab(hi, lo, 5, 50, line, up) == (200.0, 162.0)
     up[:] = True                                                            # 1h 장기 수트가 이미 상승 — 1파 안 흔들림
     assert vo.inner_ab(hi, lo, 5, 50, line, up) is None
-    up[:] = False; lo[20] = 185.0; lo[11:40] = 190.0                        # 되돌림 15% — 얕다
+    up[:] = False; lo[11:] = 190.0; lo[20] = 185.0                          # 되돌림 15% — 얕다
     assert vo.inner_ab(hi, lo, 5, 50, line, up) is None
