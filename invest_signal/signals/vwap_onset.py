@@ -560,6 +560,36 @@ def prior_ext(hi: np.ndarray, lo: np.ndarray, w0i: int, leg: float, lookback: in
     return float(leg / prior)
 
 
+def inner_ab(hi: np.ndarray, lo: np.ndarray, w0i: int, t: int,
+             line1: np.ndarray | None = None, up1h: np.ndarray | None = None) -> tuple[float, float] | None:
+    """💥 직전 24h 안(1파 시작 W0 ~ 💥 봉 전)의 A·B — (A 고점, B 저점) 또는 None(12-05 · TAKE).
+    A 고점 = W0 뒤 그때까지의 최고가를 새로 쓴 봉 j, B = j 다음 봉 ~ 💥 전 최저가(같은 봉 안 순서는 모르니 j는 뺀다).
+    **A가 하락 중인 1h 장기 수트선을 고가로 건드렸고(선 이상)** +5% 이상, B가 A의 38.2%(35%부터)~78.6%를 되돌렸을 때만.
+    (1h 장기 수트가 이미 상승인 1파 안의 작은 흔들림 — GUN·BILL·RE·MARSCOIN — 은 A·B로 안 본다.)
+    여러 개면 가장 최근 A. 있으면 💥 상승은 C파다 — C 길이는 B부터 잰다.
+    TAKE 12-05: 08:00 0.03209 → 10:15 0.06334(하락 1h 장기선 0.0571 돌파) → 10:30 0.05155(37.7%) → 18:00 💥."""
+    if line1 is None or up1h is None:
+        return None
+    w0 = float(lo[w0i])
+    best = None
+    run = w0
+    for j in range(w0i + 1, t - 1):
+        if hi[j] <= run:
+            continue
+        run = float(hi[j])
+        a = run
+        if a / w0 - 1 < 0.05:
+            continue
+        b = float(np.nanmin(lo[j + 1:t]))
+        if not b > w0:
+            continue
+        r = (a - b) / (a - w0)
+        touched = (not up1h[j]) and not np.isnan(line1[j]) and a >= line1[j]
+        if touched and 0.35 <= r <= 0.786:           # 38.2%를 꼬리 오차 감안해 35%부터(TAKE 37.7%)
+            best = (a, b)
+    return best
+
+
 def prior_len(hi: np.ndarray, lo: np.ndarray, w0i: int, start: int | None = None) -> float | None:
     """직전 파동 길이(B−A) — prior_ext와 같은 규칙. 없으면 None."""
     e = prior_ext(hi, lo, w0i, 1.0, start=start)
@@ -590,7 +620,11 @@ def reaches(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
             continue
         w0i = max(0, t - 96) + int(np.nanargmin(lo[max(0, t - 96):t + 1]))
         w0 = float(lo[w0i])
-        prior = prior_len(hi, lo, w0i, start=_break_start(_st1h_up(df15), w0i))
+        ab = inner_ab(hi, lo, w0i, t, _st1h_line(df15), _st1h_up(df15))
+        if ab is not None:
+            prior, base = ab[0] - w0, ab[1]        # 💥가 24h 안 A·B 뒤 C파 — 1:1은 B + A 길이(12-05 · TAKE)
+        else:
+            prior, base = prior_len(hi, lo, w0i, start=_break_start(_st1h_up(df15), w0i)), w0
         if prior is None:
             continue
         top = float(np.nanmax(hi[w0i:t])) if t > w0i else w0
@@ -602,12 +636,12 @@ def reaches(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
             if k > t and top / w0 - 1 >= 0.05 and lo[k] <= top - (params.burst_pullback or 0.382) * (top - w0):
                 break
             top = max(top, hi[k])
-            if top - w0 >= prior * REACH_LEVELS[0]:
+            if top - base >= prior * REACH_LEVELS[0]:
                 if k >= n - 1 - params.grace_bars:
                     d = _detail(st.iloc[k], params)
                     d.update(stage=REACH_STAGE, burst_time=df15.index[t].isoformat(), wave_start=w0,
-                             wave_top=float(top), prior_ext=float((top - w0) / prior), burst_vol_mult=float(mult.iloc[t]),
-                             levels={f"{x:g}": float(f"{w0 + x * prior:.4g}") for x in REACH_LEVELS})
+                             wave_top=float(top), prior_ext=float((top - base) / prior), burst_vol_mult=float(mult.iloc[t]),
+                             levels={f"{x:g}": float(f"{base + x * prior:.4g}") for x in REACH_LEVELS})
                     out.append(SignalEvent(symbol=symbol, signal=NAME, bar_time=df15.index[k],
                                            price=float(c[k]), detail=d))
                 break
@@ -657,7 +691,11 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                              wave_start=w0, wave_top=float(top),
                              retrace=float((top - lo[k]) / leg),          # 그 봉 저가 기준(알림 기준과 같게)
                              levels={f"{x * 100:g}": float(f"{top - x * leg:.4g}") for x in PULLBACK_LEVELS})
-                    ext = prior_ext(hi, lo, w0i, leg, start=_break_start(_st1h_up(df15), w0i))
+                    ab = inner_ab(hi, lo, w0i, t, _st1h_line(df15), _st1h_up(df15))
+                    if ab is not None:
+                        ext = float((top - ab[1]) / (ab[0] - w0))    # 24h 안 A·B 뒤 C파(12-05 · TAKE)
+                    else:
+                        ext = prior_ext(hi, lo, w0i, leg, start=_break_start(_st1h_up(df15), w0i))
                     d.update(prior_ext=ext, done_1to1=_done_tag(ext), burst_vol_mult=float(mult.iloc[t]),
                              # 12-03 — 💥 전 A·B(1h 장기 수트 꺾인 뒤 상승·되돌림)가 없으면 이 되돌림은 B파,
                              # 있으면 💥가 C파(0.9배 미만이면 진행 중 · 이상이면 ✅파동완성 쪽)
