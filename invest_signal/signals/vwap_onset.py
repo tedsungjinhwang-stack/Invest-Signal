@@ -734,6 +734,7 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
 
 
 EARLY_STAGE = "🌱돌파되돌림"
+EARLY_LABEL = "ABC B파 되돌림"      # 12-07 요청 — 🟢상승초입 칸이 아니라 따로 '🅱️ ABC B파 되돌림' 칸
 
 
 def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
@@ -784,7 +785,7 @@ def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
             if params.early_cvd and not cvd > 0:
                 continue
             if k >= last:
-                dd = {"label": LABEL, "interval": INTERVAL, "stage": EARLY_STAGE,
+                dd = {"label": EARLY_LABEL, "interval": INTERVAL, "stage": EARLY_STAGE,
                       "flip_time": df15.index[f].isoformat(), "wave_start": w0, "wave_top": top,
                       "wave1": leg / w0, "retrace": float((top - lo[k]) / leg),
                       "flip_hours": float(k - f) / 4,
