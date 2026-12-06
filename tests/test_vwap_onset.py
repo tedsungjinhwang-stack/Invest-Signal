@@ -759,3 +759,68 @@ def test_burst_1h_touch_ok(monkeypatch):
     p = _bp(burst_need_1h_st=True)
     assert not vo._burst_bars(df, df, p)[1][290]
     assert vo._burst_bars(df, df, _bp(burst_need_1h_st=True, burst_1h_touch_ok=True))[1][290]
+
+
+def _early_frame(tb_leg=700.0, n=995):
+    """🌱 픽스처 — 2.0→1.0 하락(120<240<480 역배열) · 횡보 · 980~989 상승(1파 고점 ≈1.122) · 992에 ~30% 되돌림."""
+    c = np.r_[np.linspace(2.0, 1.0, 900), np.full(80, 1.0), np.linspace(1.01, 1.12, 10), np.full(n - 990, 1.105)]
+    hi, lo = c * 1.002, c * 0.998
+    hi[990:] = 1.11
+    lo[990:] = 1.10
+    lo[992] = 1.085
+    idx = pd.date_range("2026-11-20", periods=n, freq="15min", tz="UTC")
+    qv = np.full(n, 1000.0)
+    tb = np.full(n, 500.0)
+    tb[980:990] = tb_leg                       # 1파 동안 시장가 매수 우위면 CVD 양수
+    return pd.DataFrame({"Open": c, "High": hi, "Low": lo, "Close": c, "Volume": 1.0,
+                         "QuoteVolume": qv, "TakerBuyQuote": tb}, index=idx)
+
+
+def _fake_st(flip):
+    def st(df, p, m):
+        d = np.where(np.arange(len(df)) >= flip, 1.0, -1.0)
+        return pd.DataFrame({"dir": d, "line": np.nan}, index=df.index)
+    return st
+
+
+def _ep(**kw):
+    kw.setdefault("early_pullback", 0.236)
+    kw.setdefault("grace_bars", 4)
+    return _Params(**kw)
+
+
+def test_early_pullback_after_long_st_flip_with_positive_cvd(monkeypatch):
+    monkeypatch.setattr(vo, "supertrend_full", _fake_st(985))
+    df = _early_frame()
+    ev = vo.early_pullbacks(df, None, "XUSDT", _ep())
+    assert len(ev) == 1 and ev[0].bar_time == df.index[992]
+    d = ev[0].detail
+    assert d["stage"] == vo.EARLY_STAGE and 0.236 <= d["retrace"] < 0.35 and d["cvd_usd"] > 0
+    assert d["flip_hours"] == 7 / 4 and d["align"] == "120<240<480"
+    line = " · ".join(notify._band_tags(d))
+    assert "🌱장기선돌파 되돌림 30%(돌파 11-30 15:15 · 1.8h 전)" in line and "CVD +$4K(+4.3%)" in line and "↓120<240<480 역배열" in line
+    assert vo.early_pullbacks(df.iloc[:992], None, "XUSDT", _ep()) == []        # 아직 23.6%까지 안 내려옴
+    assert vo.early_pullbacks(_early_frame(n=1005), None, "XUSDT", _ep()) == []  # 지나간 건 안 낸다
+    assert vo.early_pullbacks(df, None, "XUSDT", _ep(early_pullback=None)) == []
+
+
+def test_early_pullback_needs_positive_cvd_and_bear_alignment(monkeypatch):
+    monkeypatch.setattr(vo, "supertrend_full", _fake_st(985))
+    assert vo.early_pullbacks(_early_frame(tb_leg=300.0), None, "XUSDT", _ep()) == []          # CVD 음수
+    assert len(vo.early_pullbacks(_early_frame(tb_leg=300.0), None, "XUSDT", _ep(early_cvd=False))) == 1
+    assert vo.early_pullbacks(_early_frame(), None, "XUSDT", _ep(early_align=(480, 240, 120))) == []  # 역배열 아님
+    assert vo.early_pullbacks(_early_frame(), None, "XUSDT", _ep(early_leg_min=0.2)) == []       # 1파 12%뿐
+    no_cvd = _early_frame().drop(columns=["TakerBuyQuote"])
+    assert vo.early_pullbacks(no_cvd, None, "XUSDT", _ep()) == []                                # CVD 못 재면 안 낸다
+
+
+def test_early_pullback_stale_flip_or_broken_trend(monkeypatch):
+    monkeypatch.setattr(vo, "supertrend_full", _fake_st(880))     # 돌파가 24h보다 오래 전
+    assert vo.early_pullbacks(_early_frame(), None, "XUSDT", _ep()) == []
+    def broke(df, p, m):                                           # 되돌림 전에 장기 수트가 다시 꺾임
+        d = np.where(np.arange(len(df)) >= 985, 1.0, -1.0)
+        d[991] = -1.0
+        return pd.DataFrame({"dir": d, "line": np.nan}, index=df.index)
+    monkeypatch.setattr(vo, "supertrend_full", broke)
+    ev = vo.early_pullbacks(_early_frame(), None, "XUSDT", _ep())
+    assert ev == []

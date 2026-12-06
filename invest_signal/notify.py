@@ -341,6 +341,17 @@ def _band_tags(d: dict) -> list[str]:
                     + (f" · 💥 {_kst(pd.Timestamp(d['burst_time']))}" if d.get("burst_time") else "") + ")")
         if lv:
             tags.append(" · ".join(f"{k}배 {_fmt_price(v)}" for k, v in lv.items()))
+    if d.get("stage") == "🌱돌파되돌림":
+        # 🌱 15m 장기선 돌파 초입 되돌림(12-06) — 120<240<480 역배열 · 돌파 24h 안 · 23.6%+ 되돌림 · 1파 시작부터 CVD 양수
+        tags.append(f"🌱장기선돌파 되돌림 {d['retrace'] * 100:.0f}%"
+                    + (f"(돌파 {_kst(pd.Timestamp(d['flip_time']))} · {d['flip_hours']:.1f}h 전)" if d.get("flip_time") else ""))
+        tags.append(f"1파 {_fmt_price(d['wave_start'])}→{_fmt_price(d['wave_top'])}({_pct(d['wave1'])})")
+        if d.get("cvd_usd") is not None:
+            v = d["cvd_usd"]
+            amt = f"${v / 1e6:.2f}M" if abs(v) >= 1e6 else f"${v / 1e3:.0f}K"
+            tags.append(f"CVD +{amt}({d['cvd_ratio'] * 100:+.1f}%)")
+        if d.get("align"):
+            tags.append(f"↓{d['align']} 역배열")
     if d.get("stage") == "💥되돌림":
         # ↩️ 💥 뒤 되돌림(11-28) — 지금 몇 % 되돌렸는지 · 1파 · 분할 진입 자리 · 무효선
         head = []

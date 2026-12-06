@@ -115,6 +115,15 @@ class Params:
     burst_hold_min: float | None = None
     # 3️⃣ 💥 뒤 3파 확정(11-28) — 💥 뒤 1파 고점을 다시 넘는 15m봉. 🎯2.618형 / ⚠️1배형 판정
     burst_confirm: bool = False
+    # 🌱 장기선 돌파 초입 되돌림(12-06 요청) — 15m 120<240<480 역배열 · 장기 수트(30×6)가 상승 돌파한 지
+    # early_bars 안 · 1파(돌파 전 24h 최저 → 고점, +early_leg_min 이상)의 early_pullback 이상 되돌린 상태에서
+    # 1파 시작부터 누적 CVD(시장가 매수−매도 대금)가 양수인 첫 15m봉. 💥 폭증과 무관하다. None이면 끔.
+    # 퍼프 522종 30일(24h $8M+ · 1파 5%+): CVD 양수 587건 1파 고점 돌파 73% · −7% 먼저 40% vs 음수 714건 61% · 47%.
+    early_pullback: float | None = None
+    early_bars: int = 96
+    early_leg_min: float = 0.05
+    early_align: tuple = (120, 240, 480)
+    early_cvd: bool = True
 
 
 def _band_on_15m(df15: pd.DataFrame, df4h: pd.DataFrame, anchor: str,
@@ -721,6 +730,69 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                 break
             if hi[k] > top:
                 top, ti = hi[k], k
+    return out
+
+
+EARLY_STAGE = "🌱돌파되돌림"
+
+
+def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
+                    params: Params = Params()) -> list[SignalEvent]:
+    """🌱 15m 장기선 돌파 초입 되돌림(12-06 · 1000XEC) — 15m early_align(120<240<480) 역배열인 채로 장기 수트
+    (bear_st, 30×6)가 하락→상승 돌파한 뒤 early_bars(24h) 안, 1파의 early_pullback(23.6%) 이상 되돌린 상태에서
+    1파 시작(돌파 봉까지 24h 최저)부터 누적 CVD가 양수인 첫 15m봉(마지막 grace_bars+1봉 안).
+    1파 고점 = 1파 시작부터 지금까지 최고가 — 새 고점이 나오면 되돌림을 다시 센다. 1파 시작을 깨거나
+    장기 수트가 다시 꺾이면 그 돌파는 끝. 돌파 하나에 한 번만 낸다."""
+    if params.early_pullback is None:
+        return []
+    has_cvd = "TakerBuyQuote" in df15 and "QuoteVolume" in df15
+    if params.early_cvd and not has_cvd:
+        return []
+    n = len(df15)
+    p, m = int(params.bear_st[0]), float(params.bear_st[1])
+    if n < max(params.early_align) + 2 or n < p + 98:
+        return []
+    d = supertrend_full(df15, p, m)["dir"].to_numpy()
+    hi, lo, c = (df15[k].to_numpy(float) for k in ("High", "Low", "Close"))
+    mas = [df15["Close"].rolling(int(w)).mean().to_numpy() for w in params.early_align]
+    bear = np.ones(n, dtype=bool)
+    for a, b in zip(mas, mas[1:]):
+        bear &= a < b                            # NaN이면 False — 못 재는 봉은 안 낸다
+    if has_cvd:
+        qv = df15["QuoteVolume"].to_numpy(float)
+        cum = np.nancumsum(2 * df15["TakerBuyQuote"].to_numpy(float) - qv)
+    win, last = int(params.early_bars), n - 1 - params.grace_bars
+    out = []
+    for f in np.flatnonzero((d[1:] > 0) & (d[:-1] < 0)) + 1:
+        if f < 96 or f + win < last:
+            continue
+        w0i = f - 96 + int(np.nanargmin(lo[f - 96:f + 1]))
+        w0 = float(lo[w0i])
+        top, inpb = float(np.nanmax(hi[w0i:f + 1])), False
+        for k in range(f + 1, min(n, f + win + 1)):
+            if d[k] < 0 or lo[k] <= w0:
+                break
+            if hi[k] > top:
+                top, inpb = float(hi[k]), False
+                continue
+            leg = top - w0
+            if leg / w0 >= params.early_leg_min and lo[k] <= top - params.early_pullback * leg:
+                inpb = True
+            if not inpb or not bear[k]:
+                continue
+            cvd = float(cum[k] - (cum[w0i - 1] if w0i > 0 else 0.0)) if has_cvd else None
+            if params.early_cvd and not cvd > 0:
+                continue
+            if k >= last:
+                dd = {"label": LABEL, "interval": INTERVAL, "stage": EARLY_STAGE,
+                      "flip_time": df15.index[f].isoformat(), "wave_start": w0, "wave_top": top,
+                      "wave1": leg / w0, "retrace": float((top - lo[k]) / leg),
+                      "align": "<".join(str(x) for x in params.early_align), "flip_hours": float(k - f) / 4}
+                if cvd is not None:
+                    dd.update(cvd_usd=cvd, cvd_ratio=float(cvd / np.nansum(qv[w0i:k + 1])))
+                out.append(SignalEvent(symbol=symbol, signal=NAME, bar_time=df15.index[k],
+                                       price=float(c[k]), detail=dd))
+            break
     return out
 
 

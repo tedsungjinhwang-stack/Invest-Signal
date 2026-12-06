@@ -1202,11 +1202,17 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
         burst_score=bool(s.get("burst_score", False)),
         burst_hold_min=(None if s.get("burst_hold_min") is None else float(s["burst_hold_min"])),
         burst_confirm=bool(s.get("burst_confirm", False)),
+        early_pullback=(None if s.get("early_pullback") is None else float(s["early_pullback"])),
+        early_bars=int(s.get("early_bars", 96)),
+        early_leg_min=float(s.get("early_leg_min", 0.05)),
+        early_align=tuple(s.get("early_align", (120, 240, 480))),
+        early_cvd=bool(s.get("early_cvd", True)),
     )
     events, ongoing, thin, falling = [], [], 0, 0
-    burst_n = 0
+    burst_n = early_n = 0
     prem_sess = requests.Session()
     pull_floor = float(s.get("pullback_min_turnover_usd") or 0)
+    early_floor = float(s.get("early_min_turnover_usd") or 0)
 
     def stamp(ev) -> bool:
         nonlocal thin, falling
@@ -1219,6 +1225,8 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
                  else params.min_turnover_usd)
         if stage == vwap_onset.PULLBACK_STAGE:
             floor = max(floor, pull_floor)      # 12-06 — ↩️되돌림만 24h $8M+(요청), 3파 확정·1:1 도달은 그대로
+        if stage == vwap_onset.EARLY_STAGE:
+            floor = early_floor                 # 12-06 — 🌱 돌파 초입 되돌림은 💥와 무관, 하한 따로
         if turn is not None and turn < floor:
             thin += 1
             return False
@@ -1271,12 +1279,17 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
             if stamp(ev):
                 events.append(ev)
                 burst_n += 1
+        for ev in vwap_onset.early_pullbacks(df15, df4, sym, params):
+            if stamp(ev):
+                events.append(ev)
+                early_n += 1
         if entry_on and not got:
             held = vwap_onset.tracking(df15, df4, sym, params)
             if held is not None and stamp(held):
                 ongoing.append(held)
     if events or ongoing or thin or falling:
-        log(f"[binance] 상승초입 {len(events) - burst_n}건 · 💥(폭증·되돌림·3파확정·1:1도달) {burst_n}건 · 추적 {len(ongoing)}건"
+        log(f"[binance] 상승초입 {len(events) - burst_n - early_n}건 · 💥(폭증·되돌림·3파확정·1:1도달) {burst_n}건"
+            f" · 🌱돌파되돌림 {early_n}건 · 추적 {len(ongoing)}건"
             + (f" · 거래대금 하한 미달 {thin}건 제외" if thin else "")
             + (f" · 24h 하락 {falling}건 제외" if falling else "")
             + (f" (15m {params.bear_lower_ma}선<종가<"
