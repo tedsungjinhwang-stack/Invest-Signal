@@ -787,7 +787,10 @@ def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                 dd = {"label": LABEL, "interval": INTERVAL, "stage": EARLY_STAGE,
                       "flip_time": df15.index[f].isoformat(), "wave_start": w0, "wave_top": top,
                       "wave1": leg / w0, "retrace": float((top - lo[k]) / leg),
-                      "align": "<".join(str(x) for x in params.early_align), "flip_hours": float(k - f) / 4}
+                      "flip_hours": float(k - f) / 4,
+                      # 12-07 — 줄에는 이름·거래대금·1h·4h·24h 상승률만(요청). 24h는 티커 값이 있으면 그쪽
+                      "ret_1h": float(c[k] / c[k - 4] - 1), "ret_4h": float(c[k] / c[k - 16] - 1),
+                      "ret_24h": float(c[k] / c[k - 96] - 1)}
                 if cvd is not None:
                     dd.update(cvd_usd=cvd, cvd_ratio=float(cvd / np.nansum(qv[w0i:k + 1])))
                 # 12-07(요청 · SEI) 💥 되돌림과 같은 규칙으로 직전 파동 대비 1파 길이 — 0.786배+면 ✅파동완성 표시만(안 거른다).

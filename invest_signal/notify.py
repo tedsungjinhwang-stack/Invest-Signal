@@ -301,6 +301,7 @@ def _by_gain_desc(e):
 
 
 BAND_NAME = {"M": "월상단", "Q": "분기상단"}
+EARLY_AB_TAG = "🅱️ABC B파 되돌림"   # 🌱 장기선 돌파 초입 되돌림 줄 이름(12-07 요청)
 
 
 def _band_tags(d: dict) -> list[str]:
@@ -342,19 +343,12 @@ def _band_tags(d: dict) -> list[str]:
         if lv:
             tags.append(" · ".join(f"{k}배 {_fmt_price(v)}" for k, v in lv.items()))
     if d.get("stage") == "🌱돌파되돌림":
-        # 🌱 15m 장기선 돌파 초입 되돌림(12-06) — 120<240<480 역배열 · 돌파 24h 안 · 23.6%+ 되돌림 · 1파 시작부터 CVD 양수
-        tags.append(f"🌱장기선돌파 되돌림 {d['retrace'] * 100:.0f}%"
-                    + (f"(돌파 {_kst(pd.Timestamp(d['flip_time']))} · {d['flip_hours']:.1f}h 전)" if d.get("flip_time") else ""))
+        # 🅱️ 15m 장기선 돌파 초입 되돌림(12-06) — 이름만(12-07 요청 · 되돌림%·1파·CVD·배열 안 적음).
+        # 거래대금·1h·4h·24h 상승률은 줄 공통 칸이 붙인다. ✅파동완성(0.786배+)은 표시(12-07 요청).
+        tags.append(EARLY_AB_TAG)
         if d.get("done_1to1"):
-            # ✅ 1파가 직전 파동의 0.786배+(12-07 요청 · SEI) — 거르지 않고 표시만
             tags.append(f"{d['done_1to1']}(직전파동 {d['prior_ext']:.2f}배)")
-        tags.append(f"1파 {_fmt_price(d['wave_start'])}→{_fmt_price(d['wave_top'])}({_pct(d['wave1'])})")
-        if d.get("cvd_usd") is not None:
-            v = d["cvd_usd"]
-            amt = f"${v / 1e6:.2f}M" if abs(v) >= 1e6 else f"${v / 1e3:.0f}K"
-            tags.append(f"CVD +{amt}({d['cvd_ratio'] * 100:+.1f}%)")
-        if d.get("align"):
-            tags.append(f"↓{d['align']} 역배열")
+        return tags
     if d.get("stage") == "💥되돌림":
         # ↩️ 💥 뒤 되돌림(11-28) — 지금 몇 % 되돌렸는지 · 1파 · 분할 진입 자리 · 무효선
         head = []

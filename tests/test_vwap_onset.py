@@ -796,9 +796,12 @@ def test_early_pullback_after_long_st_flip_with_positive_cvd(monkeypatch):
     assert len(ev) == 1 and ev[0].bar_time == df.index[992]
     d = ev[0].detail
     assert d["stage"] == vo.EARLY_STAGE and 0.236 <= d["retrace"] < 0.35 and d["cvd_usd"] > 0
-    assert d["flip_hours"] == 7 / 4 and d["align"] == "120<240<480"
+    assert d["flip_hours"] == 7 / 4 and d["ret_4h"] == df.Close.iloc[992] / df.Close.iloc[976] - 1
     line = " · ".join(notify._band_tags(d))
-    assert "🌱장기선돌파 되돌림 30%(돌파 11-30 15:15 · 1.8h 전)" in line and "CVD +$4K(+4.3%)" in line and "↓120<240<480 역배열" in line
+    assert line == "🅱️ABC B파 되돌림"                                          # 12-07 — 이름만(되돌림%·1파·CVD 안 적음)
+    d.update(turnover_24h=14e6, gain_24h=0.052)
+    full = notify._event_line(ev[0], "u", "X", "crypto")
+    assert full.endswith("<b>1.105</b> · 🅱️ABC B파 되돌림 · 1h -0.3% · 4h +10% · 24h +5.2% · $14M")
     assert vo.early_pullbacks(df.iloc[:992], None, "XUSDT", _ep()) == []        # 아직 23.6%까지 안 내려옴
     assert vo.early_pullbacks(_early_frame(n=1005), None, "XUSDT", _ep()) == []  # 지나간 건 안 낸다
     assert vo.early_pullbacks(df, None, "XUSDT", _ep(early_pullback=None)) == []
@@ -833,7 +836,7 @@ def test_early_pullback_marks_done_wave(monkeypatch):
     d = vo.early_pullbacks(_early_frame(), None, "XUSDT", _ep())[0].detail
     assert d["done_1to1"] == vo.DONE_1TO1 and d["prior_ext"] == 0.9
     line = " · ".join(notify._band_tags(d))
-    assert "🌱장기선돌파 되돌림 30%(돌파 11-30 15:15 · 1.8h 전) · ✅파동완성(직전파동 0.90배)" in line
+    assert line == "🅱️ABC B파 되돌림 · ✅파동완성(직전파동 0.90배)"
     monkeypatch.setattr(vo, "prior_ext", lambda *a, **k: 0.5)
     d = vo.early_pullbacks(_early_frame(), None, "XUSDT", _ep())[0].detail
     assert d["done_1to1"] is None and "✅" not in " · ".join(notify._band_tags(d))
