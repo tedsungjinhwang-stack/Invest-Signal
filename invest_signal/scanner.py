@@ -1145,6 +1145,28 @@ def _spike_params(cfg: dict) -> "spike_bar.Params":
     )
 
 
+def _early_score_inputs(sess, sym: str, source: str | None, d: dict) -> None:
+    """🅱️ ⭐ 점수 재료 중 네트워크로 받는 둘(12-07) — 알림 나갈 종목만 받는다.
+    oi_leg: 1파 시작 → 1파 고점 OI(USD 가치, 15m 스냅샷) 변화 · ask_thin: +2% 매도 잔량 ÷ (24h 대금 ÷ 24).
+    못 받으면 키를 안 넣는다(그 항목은 안 맞은 것으로 센다)."""
+    try:
+        oi = data_binance.open_interest_hist(sess, sym, source, period="15m", limit=200, value=True) if source else None
+        if oi is not None and len(oi):
+            a = oi.asof(pd.Timestamp(d["w0_time"]))
+            b = oi.asof(pd.Timestamp(d["top_time"]))
+            if a == a and b == b and a > 0:
+                d["oi_leg"] = float(b / a - 1)
+    except Exception:                       # noqa: BLE001
+        pass
+    try:
+        depth = data_binance.ask_depth_usd(sess, sym, source) if source else None
+        turn = d.get("turnover_24h")
+        if depth is not None and turn:
+            d["ask_thin"] = float(depth / (float(turn) / 24))
+    except Exception:                       # noqa: BLE001
+        pass
+
+
 def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
                      ticker: dict | None, log=print, source: str | None = None) -> tuple[list, list]:
     """🟢상승초입 — 15m 역배열 또는 정배열 · 종가가 월 VWAP 상단밴드 근처 ·
@@ -1207,12 +1229,14 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
         early_leg_min=float(s.get("early_leg_min", 0.05)),
         early_align=tuple(s.get("early_align", (120, 240, 480))),
         early_cvd=bool(s.get("early_cvd", True)),
+        early_score=bool(s.get("early_score", False)),
     )
     events, ongoing, thin, falling = [], [], 0, 0
     burst_n = early_n = 0
     prem_sess = requests.Session()
     pull_floor = float(s.get("pullback_min_turnover_usd") or 0)
     early_floor = float(s.get("early_min_turnover_usd") or 0)
+    early_min_score = int(s.get("early_min_score") or 0)
 
     def stamp(ev) -> bool:
         nonlocal thin, falling
@@ -1281,6 +1305,11 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
                 burst_n += 1
         for ev in vwap_onset.early_pullbacks(df15, df4, sym, params):
             if stamp(ev):
+                if params.early_score:
+                    _early_score_inputs(prem_sess, sym, source, ev.detail)
+                    ev.detail.update(vwap_onset.early_score(ev.detail))
+                    if ev.detail["score"] < early_min_score:
+                        continue
                 events.append(ev)
                 early_n += 1
         if entry_on and not got:

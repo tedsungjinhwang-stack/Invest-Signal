@@ -386,10 +386,10 @@ def index_klines(session: requests.Session, symbol: str, source: str,
 
 
 def open_interest_hist(session: requests.Session, symbol: str, source: str,
-                       period: str = "5m", limit: int = 60) -> pd.Series | None:
+                       period: str = "5m", limit: int = 60, value: bool = False) -> pd.Series | None:
     """미결제약정(OI, 계약 수) 이력 — 시각(UTC) → OI. 선물(fapi)에만 있어 아니면 None.
 
-    시각은 그 시점의 스냅샷이다(5m면 5분마다).
+    시각은 그 시점의 스냅샷이다(5m면 5분마다). value=True면 계약 수 대신 USD 가치(sumOpenInterestValue).
     """
     if source != "fapi":
         return None
@@ -397,9 +397,22 @@ def open_interest_hist(session: requests.Session, symbol: str, source: str,
                 {"symbol": symbol, "period": period, "limit": limit}).json()
     if not rows:
         return None
-    return pd.Series([float(r["sumOpenInterest"]) for r in rows],
+    key = "sumOpenInterestValue" if value else "sumOpenInterest"
+    return pd.Series([float(r[key]) for r in rows],
                      index=pd.to_datetime([int(r["timestamp"]) for r in rows], unit="ms",
                                           utc=True)).sort_index()
+
+
+def ask_depth_usd(session: requests.Session, symbol: str, source: str, pct: float = 0.02) -> float | None:
+    """선물 호가창 매도 잔량(USD) — 최우선 매도호가부터 +pct 안. 선물(fapi)만, 아니면 None(12-07 🅱️ 호가 두께)."""
+    if source != "fapi":
+        return None
+    book = _get(session, fapi_base(), "/fapi/v1/depth", {"symbol": symbol, "limit": 1000}).json()
+    asks = [(float(p), float(q)) for p, q in book.get("asks") or ()]
+    if not asks:
+        return None
+    lim = asks[0][0] * (1 + pct)
+    return float(sum(p * q for p, q in asks if p <= lim))
 
 
 def klines_4h(session: requests.Session, symbol: str, source: str,

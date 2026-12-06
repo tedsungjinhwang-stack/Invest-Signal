@@ -124,6 +124,7 @@ class Params:
     early_leg_min: float = 0.05
     early_align: tuple = (120, 240, 480)
     early_cvd: bool = True
+    early_score: bool = False           # ⭐N/6 크게 움직일 점수(12-07) — 줄 표시·정렬. 재료는 early_score() 참고
 
 
 def _band_on_15m(df15: pd.DataFrame, df4h: pd.DataFrame, anchor: str,
@@ -769,12 +770,13 @@ def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
             continue
         w0i = f - 96 + int(np.nanargmin(lo[f - 96:f + 1]))
         w0 = float(lo[w0i])
-        top, inpb = float(np.nanmax(hi[w0i:f + 1])), False
+        ti = w0i + int(np.nanargmax(hi[w0i:f + 1]))
+        top, inpb = float(hi[ti]), False
         for k in range(f + 1, min(n, f + win + 1)):
             if d[k] < 0 or lo[k] <= w0:
                 break
             if hi[k] > top:
-                top, inpb = float(hi[k]), False
+                top, ti, inpb = float(hi[k]), k, False
                 continue
             leg = top - w0
             if leg / w0 >= params.early_leg_min and lo[k] <= top - params.early_pullback * leg:
@@ -791,7 +793,10 @@ def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                       "flip_hours": float(k - f) / 4,
                       # 12-07 — 줄에는 이름·거래대금·1h·4h·24h 상승률만(요청). 24h는 티커 값이 있으면 그쪽
                       "ret_1h": float(c[k] / c[k - 4] - 1), "ret_4h": float(c[k] / c[k - 16] - 1),
-                      "ret_24h": float(c[k] / c[k - 96] - 1)}
+                      "ret_24h": float(c[k] / c[k - 96] - 1),
+                      "w0_time": df15.index[w0i].isoformat(), "top_time": df15.index[ti].isoformat()}
+                if params.early_score:
+                    dd.update(h1_up=bool(_st1h_up(df15)[k]), overhead=_overhead(df15, k))
                 if cvd is not None:
                     dd.update(cvd_usd=cvd, cvd_ratio=float(cvd / np.nansum(qv[w0i:k + 1])))
                 # 12-07(요청 · SEI) 💥 되돌림과 같은 규칙으로 직전 파동 대비 1파 길이 — 0.786배+면 ✅파동완성 표시만(안 거른다).
@@ -805,6 +810,46 @@ def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                                        price=float(c[k]), detail=dd))
             break
     return out
+
+
+def _overhead(df15: pd.DataFrame, k: int, bars: int = 672, up: float = 0.2, bins: int = 120) -> float | None:
+    """매물대(볼륨 프로파일) — 최근 bars봉(7일) 가격대별 거래대금 중 지금 종가 위 +up(20%) 구간 비중(12-07).
+    봉마다 거래대금을 고가~저가 구간에 고르게 나눠 쌓는다. 못 재면 None."""
+    if k + 1 < bars:
+        return None
+    w = df15.iloc[k - bars + 1:k + 1]
+    hi, lo = w["High"].to_numpy(float), w["Low"].to_numpy(float)
+    v = (w["QuoteVolume"] if "QuoteVolume" in w else w["Volume"] * w["Close"]).to_numpy(float)
+    a, b = np.nanmin(lo), np.nanmax(hi)
+    if not b > a:
+        return None
+    edges = np.geomspace(a, b, bins + 1)
+    vol = np.zeros(bins)
+    li = np.clip(np.searchsorted(edges, lo, side="right") - 1, 0, bins - 1)
+    hj = np.clip(np.searchsorted(edges, hi, side="right") - 1, 0, bins - 1)
+    for x, y, q in zip(li, hj, v):
+        if q == q:
+            vol[x:y + 1] += q / (y - x + 1)
+    mids = np.sqrt(edges[:-1] * edges[1:])
+    c = float(df15["Close"].iloc[k])
+    tot = vol.sum()
+    return float(vol[(mids > c) & (mids <= c * (1 + up))].sum() / tot) if tot > 0 else None
+
+
+# ⭐ 🅱️ 크게 움직일 점수(12-07) — 🅱️ 1,755건(퍼프 30일): 0점 48h +20% 0.7% · 3점 7.1% · 4점+ 14.4% · 5~6점 19~22%
+# (앞/뒤 기간 같은 방향). 높을수록 −7% 먼저도 41%→49~53%로 같이 는다 — 방향이 아니라 '크게 움직일' 점수.
+EARLY_SCORE_PARTS = (("1파", "wave1", lambda v: v >= 0.10),          # 1파 +10%+
+                     ("OI", "oi_leg", lambda v: v >= 0.05),          # 1파 동안 OI(USD) +5%+
+                     ("4h", "ret_4h", lambda v: v >= 0.03),          # 알림 봉 4h +3%+
+                     ("1h장기", "h1_up", lambda v: bool(v)),          # 1h 장기 수트 상승
+                     ("매물", "overhead", lambda v: v <= 0.5),        # 위 +20% 매물이 7일 거래대금의 50% 이하
+                     ("호가", "ask_thin", lambda v: v <= 0.4))        # +2% 매도 잔량 ≤ 1h 평균 대금 × 0.4
+
+
+def early_score(d: dict) -> dict:
+    """🅱️ 줄 detail로 ⭐ 점수 — 값이 없는 항목(OI·호가 못 받음)은 안 맞은 것으로 센다."""
+    hit = [name for name, key, ok in EARLY_SCORE_PARTS if d.get(key) is not None and ok(d[key])]
+    return {"score": len(hit), "score_parts": hit, "score_max": len(EARLY_SCORE_PARTS)}
 
 
 CONFIRM_STAGE = "💥3파확정"

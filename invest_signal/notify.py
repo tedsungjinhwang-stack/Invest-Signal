@@ -351,6 +351,10 @@ def _band_tags(d: dict) -> list[str]:
     if d.get("stage") == "🌱돌파되돌림":
         # 🅱️ 15m 장기선 돌파 초입 되돌림(12-06) — 칸 머리가 '🅱️ ABC B파 되돌림'이라 줄엔 이름도 안 적는다(12-07 요청 ·
         # 되돌림%·1파·CVD·배열 안 적음). 거래대금·1h·4h·24h 상승률은 줄 공통 칸이 붙인다. ✅파동완성(0.786배+)만 표시.
+        if d.get("score") is not None:
+            # ⭐ 크게 움직일 점수(12-07) — 1파+10%·OI+5%·4h+3%·1h장기선 상승·위 매물 적음·호가 얇음 중 몇 개
+            parts = d.get("score_parts") or ()
+            tags.append(f"⭐{d['score']}/{d.get('score_max', 6)}" + (f"({'·'.join(parts)})" if parts else ""))
         if d.get("done_1to1"):
             tags.append(f"{d['done_1to1']}(직전파동 {d['prior_ext']:.2f}배)")
         return tags

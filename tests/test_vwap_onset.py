@@ -844,3 +844,27 @@ def test_early_pullback_marks_done_wave(monkeypatch):
     monkeypatch.setattr(vo, "prior_ext", lambda *a, **k: 0.5)
     d = vo.early_pullbacks(_early_frame(), None, "XUSDT", _ep())[0].detail
     assert d["done_1to1"] is None and "✅" not in " · ".join(notify._band_tags(d))
+
+
+def test_early_score_parts_and_line(monkeypatch):
+    monkeypatch.setattr(vo, "supertrend_full", _fake_st(985))
+    ev = vo.early_pullbacks(_early_frame(), None, "XUSDT", _ep(early_score=True))[0]
+    d = ev.detail
+    assert d["top_time"] == _early_frame().index[989].isoformat() and "overhead" in d and "h1_up" in d
+    d.update(wave1=0.12, oi_leg=0.08, ret_4h=0.01, h1_up=False, overhead=0.3, ask_thin=0.2)
+    d.update(vo.early_score(d))
+    assert d["score"] == 4 and d["score_parts"] == ["1파", "OI", "매물", "호가"] and d["score_max"] == 6
+    assert notify._band_tags(d) == ["⭐4/6(1파·OI·매물·호가)"]
+    d2 = {"wave1": 0.05}
+    assert vo.early_score(d2)["score"] == 0                    # 못 받은 항목은 안 맞은 것으로
+
+
+def test_overhead_share_above_price():
+    idx = pd.date_range("2026-11-01", periods=700, freq="15min", tz="UTC")
+    c = np.r_[np.full(350, 1.15), np.full(350, 1.0)]           # 앞 절반은 +15% 위에서 거래
+    df = pd.DataFrame({"Open": c, "High": c * 1.001, "Low": c * 0.999, "Close": c, "Volume": 1.0,
+                       "QuoteVolume": 100.0}, index=idx)
+    v = vo._overhead(df, 699)
+    # 7일(672봉) 중 위쪽 322봉 + 지금가(1.0) 봉의 고가 쪽 절반 칸 — 백테스트와 같은 계산(≈0.74)
+    assert 0.7 < v < 0.78
+    assert vo._overhead(df, 600) is None                      # 7일이 안 차면 못 잰다
