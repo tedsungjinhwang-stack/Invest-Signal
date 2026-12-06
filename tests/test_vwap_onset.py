@@ -824,3 +824,16 @@ def test_early_pullback_stale_flip_or_broken_trend(monkeypatch):
     monkeypatch.setattr(vo, "supertrend_full", broke)
     ev = vo.early_pullbacks(_early_frame(), None, "XUSDT", _ep())
     assert ev == []
+
+
+def test_early_pullback_marks_done_wave(monkeypatch):
+    monkeypatch.setattr(vo, "supertrend_full", _fake_st(985))
+    monkeypatch.setattr(vo, "inner_ab", lambda *a, **k: None)
+    monkeypatch.setattr(vo, "prior_ext", lambda *a, **k: 0.9)
+    d = vo.early_pullbacks(_early_frame(), None, "XUSDT", _ep())[0].detail
+    assert d["done_1to1"] == vo.DONE_1TO1 and d["prior_ext"] == 0.9
+    line = " · ".join(notify._band_tags(d))
+    assert "🌱장기선돌파 되돌림 30%(돌파 11-30 15:15 · 1.8h 전) · ✅파동완성(직전파동 0.90배)" in line
+    monkeypatch.setattr(vo, "prior_ext", lambda *a, **k: 0.5)
+    d = vo.early_pullbacks(_early_frame(), None, "XUSDT", _ep())[0].detail
+    assert d["done_1to1"] is None and "✅" not in " · ".join(notify._band_tags(d))

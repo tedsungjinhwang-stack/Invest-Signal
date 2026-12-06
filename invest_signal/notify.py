@@ -345,6 +345,9 @@ def _band_tags(d: dict) -> list[str]:
         # 🌱 15m 장기선 돌파 초입 되돌림(12-06) — 120<240<480 역배열 · 돌파 24h 안 · 23.6%+ 되돌림 · 1파 시작부터 CVD 양수
         tags.append(f"🌱장기선돌파 되돌림 {d['retrace'] * 100:.0f}%"
                     + (f"(돌파 {_kst(pd.Timestamp(d['flip_time']))} · {d['flip_hours']:.1f}h 전)" if d.get("flip_time") else ""))
+        if d.get("done_1to1"):
+            # ✅ 1파가 직전 파동의 0.786배+(12-07 요청 · SEI) — 거르지 않고 표시만
+            tags.append(f"{d['done_1to1']}(직전파동 {d['prior_ext']:.2f}배)")
         tags.append(f"1파 {_fmt_price(d['wave_start'])}→{_fmt_price(d['wave_top'])}({_pct(d['wave1'])})")
         if d.get("cvd_usd") is not None:
             v = d["cvd_usd"]

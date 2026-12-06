@@ -790,6 +790,13 @@ def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                       "align": "<".join(str(x) for x in params.early_align), "flip_hours": float(k - f) / 4}
                 if cvd is not None:
                     dd.update(cvd_usd=cvd, cvd_ratio=float(cvd / np.nansum(qv[w0i:k + 1])))
+                # 12-07(요청 · SEI) 💥 되돌림과 같은 규칙으로 직전 파동 대비 1파 길이 — 0.786배+면 ✅파동완성 표시만(안 거른다).
+                # 24h 안 A·B(돌파 봉 전)가 있으면 1파는 C파, 길이는 B부터.
+                up1h = _st1h_up(df15)
+                ab = inner_ab(hi, lo, w0i, f, _st1h_line(df15), up1h)
+                ext = (float((top - ab[1]) / (ab[0] - w0)) if ab is not None
+                       else prior_ext(hi, lo, w0i, leg, start=_break_start(up1h, w0i)))
+                dd.update(prior_ext=ext, done_1to1=_done_tag(ext))
                 out.append(SignalEvent(symbol=symbol, signal=NAME, bar_time=df15.index[k],
                                        price=float(c[k]), detail=dd))
             break
