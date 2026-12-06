@@ -868,3 +868,17 @@ def test_overhead_share_above_price():
     # 7일(672봉) 중 위쪽 322봉 + 지금가(1.0) 봉의 고가 쪽 절반 칸 — 백테스트와 같은 계산(≈0.74)
     assert 0.7 < v < 0.78
     assert vo._overhead(df, 600) is None                      # 7일이 안 차면 못 잰다
+
+
+def test_early_box_risk_parts(monkeypatch):
+    monkeypatch.setattr(vo, "supertrend_full", _fake_st(985))
+    d = vo.early_pullbacks(_early_frame(), None, "XUSDT", _ep(early_box_max=3))[0].detail
+    # 픽스처: 2.0→1.0 하락 뒤라 1파 시작 전 7일 폭이 넓고 1파 고점(≈1.12)은 7일 고점보다 한참 아래 · 1파 동안 매수 우위
+    assert d["range7d"] > 0.2 and d["top_vs_7dhi"] < -0.08 and d["leg_cvd"] > 0.01
+    d.update(ask_thin=1.2, ret_4h=0.0)
+    r = vo.early_box_risk(d)
+    assert r == {"box_risk": 2, "box_parts": ["호가두꺼움", "모멘텀없음"]}
+    d.update(range7d=0.15, top_vs_7dhi=-0.03, leg_cvd=-0.02)
+    assert vo.early_box_risk(d)["box_risk"] == 5
+    assert vo.early_box_risk({})["box_risk"] == 0                 # 못 잰 항목은 안 맞은 것으로
+    assert "range7d" not in vo.early_pullbacks(_early_frame(), None, "XUSDT", _ep())[0].detail   # 끄면 안 잰다

@@ -125,6 +125,8 @@ class Params:
     early_align: tuple = (120, 240, 480)
     early_cvd: bool = True
     early_score: bool = False           # ⭐N/6 크게 움직일 점수(12-07) — 줄 표시·정렬. 재료는 early_score() 참고
+    # 📦 박스 위험(12-07) — early_box_risk() 5개 중 이만큼 이상이면 안 보낸다. None이면 안 본다.
+    early_box_max: int | None = None
 
 
 def _band_on_15m(df15: pd.DataFrame, df4h: pd.DataFrame, anchor: str,
@@ -797,6 +799,16 @@ def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                       "w0_time": df15.index[w0i].isoformat(), "top_time": df15.index[ti].isoformat()}
                 if params.early_score:
                     dd.update(h1_up=bool(_st1h_up(df15)[k]), overhead=_overhead(df15, k))
+                if params.early_box_max is not None:
+                    # 📦 박스 위험 재료 — 1파 시작 전 7일(672봉) 범위 · 1파 고점이 그 고점 대비 어디 · 1파 동안 CVD 비율
+                    p0 = max(0, w0i - 672)
+                    if w0i - p0 > 100:
+                        ph, pl = float(np.nanmax(hi[p0:w0i])), float(np.nanmin(lo[p0:w0i]))
+                        dd.update(range7d=ph / pl - 1, top_vs_7dhi=top / ph - 1)
+                    if has_cvd:
+                        lq = float(np.nansum(qv[w0i:ti + 1]))
+                        if lq > 0:
+                            dd["leg_cvd"] = float((cum[ti] - (cum[w0i - 1] if w0i > 0 else 0.0)) / lq)
                 if cvd is not None:
                     dd.update(cvd_usd=cvd, cvd_ratio=float(cvd / np.nansum(qv[w0i:k + 1])))
                 # 12-07(요청 · SEI) 💥 되돌림과 같은 규칙으로 직전 파동 대비 1파 길이 — 0.786배+면 ✅파동완성 표시만(안 거른다).
@@ -844,6 +856,21 @@ EARLY_SCORE_PARTS = (("1파", "wave1", lambda v: v >= 0.10),          # 1파 +10
                      ("1h장기", "h1_up", lambda v: bool(v)),          # 1h 장기 수트 상승
                      ("매물", "overhead", lambda v: v <= 0.5),        # 위 +20% 매물이 7일 거래대금의 50% 이하
                      ("호가", "ask_thin", lambda v: v <= 0.4))        # +2% 매도 잔량 ≤ 1h 평균 대금 × 0.4
+
+
+# 📦 박스 위험(12-07) — 🅱️ 1,755건에서 1파 크기를 통제하고도 '48h 1파 시작~1파 고점+5% 사이에 갇힘'이 앞/뒤 기간 모두
+# 늘던 조건. 3개+ 237건: 돌파 13%(전체 26%) · 박스 39%(30%) · 붕괴 49%(43%) · 48h +20% 0.4%(5.4%) — 안 보낸다(요청).
+EARLY_BOX_PARTS = (("호가두꺼움", "ask_thin", lambda v: v >= 0.8),          # +2% 매도 잔량 ≥ 1h 평균 대금 × 0.8
+                   ("모멘텀없음", "ret_4h", lambda v: v <= 0.005),         # 알림 봉 4h +0.5% 이하
+                   ("7일폭좁음", "range7d", lambda v: v <= 0.2),           # 1파 시작 전 7일 고저폭 20% 이하
+                   ("천장근처", "top_vs_7dhi", lambda v: v >= -0.08),      # 1파 고점이 그 7일 고점의 −8% 안(박스 천장)
+                   ("1파매수약함", "leg_cvd", lambda v: v <= 0.01))         # 1파 동안 CVD ÷ 대금 1% 이하
+
+
+def early_box_risk(d: dict) -> dict:
+    """🅱️ 줄 detail로 📦 박스 위험 개수 — 값이 없는 항목은 안 맞은 것으로 센다."""
+    hit = [name for name, key, ok in EARLY_BOX_PARTS if d.get(key) is not None and ok(d[key])]
+    return {"box_risk": len(hit), "box_parts": hit}
 
 
 def early_score(d: dict) -> dict:

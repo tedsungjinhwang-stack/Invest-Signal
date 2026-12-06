@@ -1230,9 +1230,10 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
         early_align=tuple(s.get("early_align", (120, 240, 480))),
         early_cvd=bool(s.get("early_cvd", True)),
         early_score=bool(s.get("early_score", False)),
+        early_box_max=(None if s.get("early_box_max") is None else int(s["early_box_max"])),
     )
     events, ongoing, thin, falling = [], [], 0, 0
-    burst_n = early_n = 0
+    burst_n = early_n = early_box = 0
     prem_sess = requests.Session()
     pull_floor = float(s.get("pullback_min_turnover_usd") or 0)
     early_floor = float(s.get("early_min_turnover_usd") or 0)
@@ -1305,10 +1306,16 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
                 burst_n += 1
         for ev in vwap_onset.early_pullbacks(df15, df4, sym, params):
             if stamp(ev):
-                if params.early_score:
+                if params.early_score or params.early_box_max is not None:
                     _early_score_inputs(prem_sess, sym, source, ev.detail)
+                if params.early_score:
                     ev.detail.update(vwap_onset.early_score(ev.detail))
                     if ev.detail["score"] < early_min_score:
+                        continue
+                if params.early_box_max is not None:
+                    ev.detail.update(vwap_onset.early_box_risk(ev.detail))
+                    if ev.detail["box_risk"] >= params.early_box_max:
+                        early_box += 1          # 12-07 📦 박스 위험 3개+ 는 안 보낸다(요청)
                         continue
                 events.append(ev)
                 early_n += 1
@@ -1316,9 +1323,10 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
             held = vwap_onset.tracking(df15, df4, sym, params)
             if held is not None and stamp(held):
                 ongoing.append(held)
-    if events or ongoing or thin or falling:
+    if events or ongoing or thin or falling or early_box:
         log(f"[binance] 상승초입 {len(events) - burst_n - early_n}건 · 💥(폭증·되돌림·3파확정·1:1도달) {burst_n}건"
-            f" · 🌱돌파되돌림 {early_n}건 · 추적 {len(ongoing)}건"
+            f" · 🅱️ABC B파 되돌림 {early_n}건" + (f"(📦박스 위험 {early_box}건 제외)" if early_box else "")
+            + f" · 추적 {len(ongoing)}건"
             + (f" · 거래대금 하한 미달 {thin}건 제외" if thin else "")
             + (f" · 24h 하락 {falling}건 제외" if falling else "")
             + (f" (15m {params.bear_lower_ma}선<종가<"
