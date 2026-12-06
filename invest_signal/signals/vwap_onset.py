@@ -109,6 +109,7 @@ class Params:
     month_start_quarter_days: int = 0
     burst_score: bool = False           # ⭐3파 기대 점수(12-03) — 되돌림 줄에 표시·정렬
     burst_reach: bool = False           # 🏁 💥 1파가 직전 파동 1:1에 닿은 봉 알림(12-02)
+    burst_1h_touch_ok: bool = False     # 💥 1h 장기 수트 하락이어도 그 봉이 선에 닿았으면 인정(12-06)
     # 💪매수유지(11-30) — 되돌림 동안 시장가 매수 비율 − 1파 동안 비율이 이 값 이상이면 표시.
     # 💥 되돌림 540건: −2%p 이상 177건 1파 고점 돌파 62~72%(앞/뒤 같은 방향) vs 미만 363건 48%. None이면 끔.
     burst_hold_min: float | None = None
@@ -481,7 +482,12 @@ def _burst_bars(df15: pd.DataFrame, df4h: pd.DataFrame, params: Params):
     hit = (st.ok & (mult >= params.burst_vol_mult) & (usd >= params.burst_min_bar_usd)
            & (day >= params.burst_min_turnover_usd)).to_numpy(bool)
     if params.burst_need_1h_st:
-        hit = hit & _st1h_up(df15)
+        ok1h = _st1h_up(df15)
+        if params.burst_1h_touch_ok:
+            # 12-06 · XVG: 1h 장기 수트가 하락이어도 그 봉 고가가 선(저항)에 닿았으면 인정 — 위로 가려고 건드린 자리
+            line = _st1h_line(df15)
+            ok1h = ok1h | (~np.isnan(line) & (df15["High"].to_numpy(float) >= line))
+        hit = hit & ok1h
     return st, _entries(hit, params.burst_rearm_bars), mult, usd
 
 

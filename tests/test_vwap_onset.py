@@ -746,3 +746,16 @@ def test_inner_ab_needs_downtrend_touch():
     assert vo.inner_ab(hi, lo, 5, 50, line, up) is None
     up[:] = False; lo[11:] = 190.0; lo[20] = 185.0                          # 되돌림 15% — 얕다
     assert vo.inner_ab(hi, lo, 5, 50, line, up) is None
+
+
+def test_burst_1h_touch_ok(monkeypatch):
+    n = 300
+    idx = pd.date_range("2026-11-20", periods=n, freq="15min", tz="UTC")
+    c = np.full(n, 100.0); v = np.full(n, 1000.0); c[290] = 106.0; v[290] = 20000.0
+    df = pd.DataFrame({"Open": c, "High": c * 1.001, "Low": c * 0.999, "Close": c, "Volume": v}, index=idx)
+    monkeypatch.setattr(vo, "_state", lambda a, b, p: _fake_state(df, True))
+    monkeypatch.setattr(vo, "_st1h_up", lambda d: np.zeros(len(d), bool))          # 1h 장기 수트 하락
+    monkeypatch.setattr(vo, "_st1h_line", lambda d: np.full(len(d), 105.0))        # 선 105 — 💥 봉 고가 106.1이 닿음
+    p = _bp(burst_need_1h_st=True)
+    assert not vo._burst_bars(df, df, p)[1][290]
+    assert vo._burst_bars(df, df, _bp(burst_need_1h_st=True, burst_1h_touch_ok=True))[1][290]
