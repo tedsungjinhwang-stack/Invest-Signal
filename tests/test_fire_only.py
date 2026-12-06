@@ -318,3 +318,24 @@ def test_watch_floor_separate():
     assert [s for s, _ in got] == ["A", "B"]                                  # MANTRA형 $8.5M 이월분은 남는다
     p2 = lb.Params(min_turnover_usd=20e6, max_watch=10)
     assert [s for s, _ in lb.watch_list([("A", tick["A"])], {"B": "x"}, {"A", "B"}, p2, tick)] == ["A"]
+
+
+def test_pullback_only_turnover_floor(monkeypatch):
+    # 12-06 — ↩️되돌림만 24h $8M+, 3파 확정은 $2M+ 그대로
+    from invest_signal.signals import vwap_onset as vo
+    idx = pd.date_range("2026-12-06", periods=5, freq="15min", tz="UTC")
+    df = pd.DataFrame({"Open": 1.0, "High": 1.0, "Low": 1.0, "Close": 1.0, "Volume": 1.0}, index=idx)
+    mk = lambda stage: SignalEvent(symbol="XUSDT", signal="vwap_onset", bar_time=idx[-1], price=1.0, detail={"stage": stage, "retrace": 0.5})
+    monkeypatch.setattr(vo, "detect", lambda *a, **k: [])
+    monkeypatch.setattr(vo, "confirms", lambda *a, **k: [mk(vo.CONFIRM_STAGE)])
+    monkeypatch.setattr(vo, "pullbacks", lambda *a, **k: [mk(vo.PULLBACK_STAGE)])
+    monkeypatch.setattr(vo, "reaches", lambda *a, **k: [])
+    monkeypatch.setattr(scanner.data_binance, "premium_mean", lambda *a, **k: None)
+    cfg = {"signal": {"vwap_onset": {"enabled": True, "entry_alert": False, "burst_alert": False,
+                                     "burst_min_turnover_usd": 2e6, "pullback_min_turnover_usd": 8e6}}}
+    tick = {"XUSDT": {"quote_volume": 6.4e6, "change_pct": 0.01}}
+    ev, _ = scanner._scan_vwap_onset(cfg, {"XUSDT": df}, {"XUSDT": df}, tick, log=lambda *a: None)
+    assert [e.detail["stage"] for e in ev] == [vo.CONFIRM_STAGE]
+    tick["XUSDT"]["quote_volume"] = 9e6
+    ev, _ = scanner._scan_vwap_onset(cfg, {"XUSDT": df}, {"XUSDT": df}, tick, log=lambda *a: None)
+    assert sorted(e.detail["stage"] for e in ev) == sorted([vo.CONFIRM_STAGE, vo.PULLBACK_STAGE])

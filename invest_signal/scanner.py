@@ -1206,15 +1206,19 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
     events, ongoing, thin, falling = [], [], 0, 0
     burst_n = 0
     prem_sess = requests.Session()
+    pull_floor = float(s.get("pullback_min_turnover_usd") or 0)
 
     def stamp(ev) -> bool:
         nonlocal thin, falling
         stat = (ticker or {}).get(ev.symbol) or {}
         turn = stat.get("quote_volume")
+        stage = ev.detail.get("stage")
         floor = (params.burst_min_turnover_usd
-                 if ev.detail.get("stage") in (vwap_onset.BURST_STAGE, vwap_onset.PULLBACK_STAGE,
-                                               vwap_onset.CONFIRM_STAGE, vwap_onset.REACH_STAGE)
+                 if stage in (vwap_onset.BURST_STAGE, vwap_onset.PULLBACK_STAGE,
+                              vwap_onset.CONFIRM_STAGE, vwap_onset.REACH_STAGE)
                  else params.min_turnover_usd)
+        if stage == vwap_onset.PULLBACK_STAGE:
+            floor = max(floor, pull_floor)      # 12-06 — ↩️되돌림만 24h $8M+(요청), 3파 확정·1:1 도달은 그대로
         if turn is not None and turn < floor:
             thin += 1
             return False
