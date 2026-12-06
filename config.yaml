@@ -1167,7 +1167,11 @@ crypto:
   # auto: fapi(전체 USDT 무기한) 시도 → 미국 IP 등 실패 시 현물 미러로 폴백
   # fapi: 선물 API만 사용(차단 시 크립토 스캔 실패로 표시) / spot_mirror: 미러만 사용
   source: auto
-  exclude: []               # 제외할 심볼. 예: [BTCDOMUSDT]
+  # 제외할 심볼 — 스캔 대상에서 통째로 빠진다(모든 알림·순위표).
+  # 12-07(요청 · ADA 🅱️) 시총 상위 대형주 30종 — 알림 안 받음. 시총 순위가 바뀌면 여기서 고친다.
+  exclude: [BTCUSDT, ETHUSDT, XRPUSDT, BNBUSDT, SOLUSDT, DOGEUSDT, TRXUSDT, ADAUSDT, HYPEUSDT, LINKUSDT,
+            SUIUSDT, XLMUSDT, AVAXUSDT, BCHUSDT, HBARUSDT, LTCUSDT, 1000SHIBUSDT, XMRUSDT, DOTUSDT, UNIUSDT,
+            AAVEUSDT, NEARUSDT, APTUSDT, 1000PEPEUSDT, ICPUSDT, ETCUSDT, ENAUSDT, ONDOUSDT, TAOUSDT, WLDUSDT]
   kline_limit: 750          # 480MA·분기VWAP(최대 552봉) + 터치윈도우 + 여유
   fetch_workers: 6          # 캔들 수집 병렬 워커 수 — 6이면 fapi 가중치 한도의 ~60%
 
