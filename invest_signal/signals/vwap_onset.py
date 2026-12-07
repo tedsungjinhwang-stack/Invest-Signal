@@ -973,12 +973,14 @@ def _zones_all_broken(df15: pd.DataFrame, w0i: int, ti: int, k: int) -> bool:
     return bool(tapped) and all((c[z[0] + 1:k + 1] < z[1]).any() for z in tapped)
 
 
-ROCKET_MIN_SCORE, ROCKET_BOX_H, ROCKET_UP30, ROCKET_POC7 = 3, 36.0, 0.25, 0.03
+# ROCKET_POC7 0.03 → 0.09(12-07 요청 · 두 달 검증): 되돌림 저점이 7일 매물 중심에서 9%+ 떨어진 것만 —
+# 🚀 86→64건 · 7일 손절 먼저 34→27%(10월 29→17 · 기존 36→30) · 롱(먼 목표·7일) +5.98→+6.44%(15일씩 4구간 모두 +)
+ROCKET_MIN_SCORE, ROCKET_BOX_H, ROCKET_UP30, ROCKET_POC7 = 3, 36.0, 0.25, 0.09
 
 
 def early_rocket(d: dict) -> bool:
     """🌱 🚀(12-07 요청) — ⭐3+ & 매물대(1파 전 박스 36h 이하 · 30일 매물 중 바로 위 +20% 안 25% 이하) &
-    붕괴방지(7일 매물 중심이 되돌림 저점 ±3% 아님 · 1파 OB·FVG 다 뚫림 아님).
+    붕괴방지(7일 매물 중심이 되돌림 저점 ±9% 밖 · 1파 OB·FVG 다 뚫림 아님).
     🌱 1,518건(38일): 133건(하루 ~3.5) · 붕괴 25%(전체 46%) · C파 0.618 71% · 1:1 48% · 1.272 32% ·
     롱(1파 시작 손절·고점+5% 익절·48h) +2.22%(4등분 +4.2/+1.6/+2.5/+1.2) · +20% 간 종목 상당수 포함."""
     box, up, poc7 = d.get("box_h"), d.get("up30"), d.get("poc7_low")

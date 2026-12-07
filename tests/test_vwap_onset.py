@@ -1000,9 +1000,10 @@ def test_rocket_helpers():
     df.loc[df.index[85], ["Low", "Close"]] = [0.995, 0.998]  # W0(0.99) 위 · 1파 OB·FVG 모두 종가로 뚫음 · 매물중심 닿음
     assert vo._zones_all_broken(df, 60, 80, 90) and vo._leg_poc_tap(df, 60, 80, 90)
     assert abs(vo._poc7_vs_low(df, 80, 90) - (1.05 / 0.995 - 1)) < 0.01  # 7일 매물 중심 1.05(65봉) · 되돌림 저점 0.995
-    d = {"score": 3, "box_h": 20.0, "up30": 0.2, "poc7_low": 0.05, "zones_broken": False}
+    d = {"score": 3, "box_h": 20.0, "up30": 0.2, "poc7_low": 0.12, "zones_broken": False}
     assert vo.early_rocket(d)
     for k, v in (("score", 2), ("box_h", 40.0), ("box_h", None), ("up30", 0.3), ("up30", None), ("poc7_low", -0.02),
+                 ("poc7_low", 0.05), ("poc7_low", -0.09),                 # 7일 매물 중심 ±9% 안이면 아님(12-07)
                  ("zones_broken", True)):
         assert not vo.early_rocket({**d, k: v})
     assert vo.early_rocket({**d, "poc7_low": None})       # 7일 매물 못 재면 막지 않는다

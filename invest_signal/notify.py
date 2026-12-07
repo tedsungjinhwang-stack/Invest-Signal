@@ -381,7 +381,7 @@ def _band_tags(d: dict) -> list[str]:
         if d.get("trophy"):
             tags.append("🏆")     # 12-07 — ⭐2+ · 붕괴 위험 0~1 · 직전 하락 5파·복합 아님 · 1파 7%+ · 💧스윕
         if d.get("rocket"):
-            # 🚀(12-07) — ⭐3+ · 1파 전 박스 짧음 · 바로 위(+20%) 매물 얇음 · 7일 매물 중심 아님 · 1파 OB·FVG 안 다 뚫림
+            # 🚀(12-07) — ⭐3+ · 1파 전 박스 짧음 · 바로 위(+20%) 매물 얇음 · 7일 매물 중심과 9%+ 떨어짐 · 1파 OB·FVG 안 다 뚫림
             tags.append(f"🚀(박스 {d['box_h']:.0f}h · 위 +20% 매물 {d['up30'] * 100:.0f}%)")
             tg = _target_tag(d, far=True)
             if tg:
