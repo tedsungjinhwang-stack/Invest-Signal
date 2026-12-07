@@ -940,7 +940,7 @@ def test_burst_supply_poc30_and_road():
     assert vo._burst_supply(df4, at, 1.0)["mid75"] > 0.15
     assert vo._burst_supply(df4, at, 0.8)["poc30"] > 0.2            # 지금가가 매물 중심 아래
     assert vo._burst_supply(df4.iloc[:100], at, 1.0) == {"poc30": None, "near30": None, "mid75": None,
-                                                         "tgt1": None, "tgt2": None}                # 4h 부족
+                                                         "tgt1": None, "tgt2": None, "node1": None}  # 4h 부족
     assert vo._burst_supply(None, at, 1.0)["poc30"] is None
 
 
@@ -1018,15 +1018,29 @@ def test_burst_supply_targets_and_tags():
     df4 = pd.DataFrame({"High": c + 0.005, "Low": c - 0.005, "QuoteVolume": qv}, index=idx)
     r = vo._burst_supply(df4, idx[-1] + pd.Timedelta(minutes=15), 1.0)
     assert abs(r["tgt1"] - 1.25) < 0.02 and abs(r["tgt2"] - 1.6) < 0.02
-    d = {"stage": vo.EARLY_STAGE, "rocket": True, "box_h": 20.0, "up30": 0.12, "alert_price": 1.0, **r}
+    assert abs(r["node1"] - 1.25) < 0.02
+    bar = vo._barrier(r, 0.15, 1.0)                                    # 4h OB +15%가 매물대 +25%보다 가깝다
+    assert bar["bar_kind"] == "4h OB" and abs(bar["bar_pct"] - 0.15) < 1e-9
+    assert vo._barrier(r, None, 1.0)["bar_kind"] == "매물대"
+    assert vo._barrier({}, None, 1.0) == {"bar_px": None, "bar_pct": None, "bar_kind": None}
+    d = {"stage": vo.EARLY_STAGE, "rocket": True, "box_h": 20.0, "up30": 0.12, "alert_price": 1.0,
+         "wave_top": 1.02, "wave_start": 0.9, **r, **bar}
     tags = " · ".join(notify._band_tags(d))
-    assert "🚀(박스 20h · 위 +20% 매물 12%)" in tags and "🎯목표 매물대 1차" in tags and "2차" in tags
-    assert notify._target_tag({"alert_price": 1.0, "tgt1": 1.25, "tgt2": 1.251}).count("차") == 1   # 같은 마디면 한 번
-    assert notify._target_tag({"alert_price": 1.0}) is None
+    # 🌱 🚀: C파(1.071)보다 먼 장애물(4h OB 1.15)이 목표 · 7일
+    assert "🚀(박스 20h · 위 +20% 매물 12%)" in tags
+    assert "🎯목표 1.15(+15% · 4h OB · 7일) · 2차 1.596(+60% · 최대 매물대) · 손절 0.9(-10.0%)" in tags
+    base = {"alert_price": 1.0, "wave_top": 1.02, "wave_start": 0.95}
+    assert notify._target_tag({**base, "bar_kind": None, "bar_px": None}, far=True).startswith(
+        "🎯목표 1.071(+7.1% · C파 · 7일) · 위 75일 매물대·4h OB 없음(비어 있음)")
+    assert notify._target_tag({"alert_price": 1.0}) is None             # 안 쟀으면 표시 안 함
+    assert "2차" not in notify._target_tag({**base, "bar_kind": "매물대", "bar_px": 1.25, "tgt2": 1.251}, far=True)
     b = {"stage": "💥되돌림", "trophy": True, "sweep": True, "retrace": 0.4, "poc30": 0.01, "road": True, "mid75": 0.1,
-         "leg_poc_tap": True, "alert_price": 1.0, "tgt1": 1.07, "tgt2": 1.15}
+         "leg_poc_tap": True, "alert_price": 1.0, "tgt2": 1.15, "bar_px": 1.07, "bar_pct": 0.07, "bar_kind": "매물대",
+         "wave_top": 1.1, "wave_start": 0.9}
     tb = " · ".join(notify._band_tags(b))
-    assert "🛣️길 비어있음" in tb and "⚓1파 매물중심까지 되돌림" in tb and "🎯목표 매물대 1차" in tb
+    # ↩️: 목표는 C파(1.155) · 48h — 장애물(1.07)은 참고로만
+    assert "🛣️길 비어있음" in tb and "⚓1파 매물중심까지 되돌림" in tb
+    assert "🎯목표 1.155(+16% · C파 · 48h) · 위 첫 장애물 1.07(+7.0% · 매물대) · 손절 0.9(-10.0%)" in tb
 
 
 def test_bear_ob_above_and_trophy_ob4_gate(monkeypatch):

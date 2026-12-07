@@ -311,15 +311,30 @@ def _by_gain_desc(e):
 BAND_NAME = {"M": "월상단", "Q": "분기상단"}
 
 
-def _target_tag(d: dict) -> str | None:
-    """🎯 목표 매물대(12-07 요청) — 75일 매물 중 지금가 +5% 위 가장 가까운 큰 마디(1차)·가장 큰 마디(2차)."""
-    px, t1, t2 = d.get("alert_price"), d.get("tgt1"), d.get("tgt2")
-    if not px or (t1 is None and t2 is None):
+def _target_tag(d: dict, far: bool = False) -> str | None:
+    """🎯 목표가·손절가(12-07 요청) — 두 달(10-01~12-04) 실코드 백테스트로 정한 청산.
+    ↩️ 💥되돌림(far=False): 목표 = C파(1파 고점 +5%) · 48h — 위 첫 장애물까지 들고 가면 오히려 손해(+3.1 → −1.1%).
+    🌱 🚀(far=True): 목표 = C파와 위 첫 장애물 중 먼 쪽 · 7일 — +2.1 → +6.0%(10월 +7.1 · 기존 +5.4).
+    위 첫 장애물 = 75일 큰 매물마디·안 뚫린 4h 하락 OB 중 가까운 것. 2차 = 75일 가장 큰 매물마디. 손절 = 1파 시작."""
+    px, top, w0 = d.get("alert_price"), d.get("wave_top"), d.get("wave_start")
+    if not px or "bar_kind" not in d or not top:
         return None
-    parts = [f"1차 {_fmt_price(t1)}({_pct(t1 / px - 1)})"] if t1 is not None else []
-    if t2 is not None and (t1 is None or abs(t2 / t1 - 1) >= 0.01):     # 1차와 같은 마디면 한 번만
-        parts.append(f"2차 {_fmt_price(t2)}({_pct(t2 / px - 1)})")
-    return "🎯목표 매물대 " + " · ".join(parts)
+    ctg, bar = float(top) * 1.05, d.get("bar_px")
+    if far and bar is not None and bar > ctg:
+        t, why = bar, d["bar_kind"]
+    else:
+        t, why = ctg, "C파"
+    parts = [f"🎯목표 {_fmt_price(t)}({_pct(t / px - 1)} · {why} · {'7일' if far else '48h'})"]
+    if bar is None:
+        parts.append("위 75일 매물대·4h OB 없음(비어 있음)")
+    elif bar != t:
+        parts.append(f"위 첫 장애물 {_fmt_price(bar)}({_pct(bar / px - 1)} · {d['bar_kind']})")
+    t2 = d.get("tgt2")
+    if t2 is not None and t2 > max(t, bar or 0) * 1.01:
+        parts.append(f"2차 {_fmt_price(t2)}({_pct(t2 / px - 1)} · 최대 매물대)")
+    if w0:
+        parts.append(f"손절 {_fmt_price(w0)}({_pct(w0 / px - 1)})")
+    return " · ".join(parts)
 
 
 def _band_tags(d: dict) -> list[str]:
@@ -368,7 +383,7 @@ def _band_tags(d: dict) -> list[str]:
         if d.get("rocket"):
             # 🚀(12-07) — ⭐3+ · 1파 전 박스 짧음 · 바로 위(+20%) 매물 얇음 · 7일 매물 중심 아님 · 1파 OB·FVG 안 다 뚫림
             tags.append(f"🚀(박스 {d['box_h']:.0f}h · 위 +20% 매물 {d['up30'] * 100:.0f}%)")
-            tg = _target_tag(d)
+            tg = _target_tag(d, far=True)
             if tg:
                 tags.append(tg)
         if d.get("score") is not None:

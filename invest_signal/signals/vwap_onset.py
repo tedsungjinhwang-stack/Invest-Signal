@@ -746,6 +746,7 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                     if trophy and (params.burst_trophy_poc30 is not None or params.burst_trophy_ob4 is not None):
                         d.update(_burst_supply(df4h, df15.index[k], float(c[k])), alert_price=float(c[k]),
                                  ob4_above=_bear_ob_above(df4h, df15.index[k], float(c[k])))
+                        d.update(_barrier(d, d["ob4_above"], float(c[k])))
                         if params.burst_trophy_poc30 is not None:
                             # 12-07 — 30일 매물 중심 회복만(38일 +0.87→+4.26%) — 단 10월(처음 보는 기간)엔 +1.75→+0.30%로 안 맞음
                             trophy = d["poc30"] is not None and d["poc30"] <= params.burst_trophy_poc30
@@ -818,7 +819,7 @@ def _burst_supply(df4h: pd.DataFrame | None, at, price: float) -> dict:
     near30: 30일 매물 중 지금가~+20% 구간 비율 — 🌱 크게 간 건 15~20%, 안 오른 건 33%(🚀 바로 위 얇음).
     mid75: 75일(450봉) 매물 중 지금가 +20~50% 구간 비율 — 크게 간 건 10%, 안 오른 건 23%(🛣️ 길 비어있음).
     못 재면(4h 부족·거래대금 없음) None."""
-    out = {"poc30": None, "near30": None, "mid75": None, "tgt1": None, "tgt2": None}
+    out = {"poc30": None, "near30": None, "mid75": None, "tgt1": None, "tgt2": None, "node1": None}
     if df4h is None or len(df4h) == 0 or "QuoteVolume" not in df4h or not price > 0:
         return out
     m = int(np.searchsorted(df4h.index, at, side="right")) - 1
@@ -847,7 +848,23 @@ def _burst_supply(df4h: pd.DataFrame | None, at, price: float) -> dict:
             big = np.flatnonzero(up & (w >= 0.5 * w.max()))
             out["tgt1"] = float(mid[big[0]]) if len(big) else None
             out["tgt2"] = float(mid[up][int(np.argmax(w[up]))])
+        near = np.flatnonzero((mid > price * 1.02) & (w >= 0.5 * w.max())) if w.sum() > 0 else []
+        out["node1"] = float(mid[near[0]]) if len(near) else None
     return out
+
+
+def _barrier(sup: dict, ob4: float | None, price: float) -> dict:
+    """🎯 위 첫 장애물(12-07 요청) — 75일 큰 매물마디(+2% 위 · 최대 마디 절반+)와 안 뚫린 4h 하락 OB 중 가까운 것.
+    두 달 검증: 멀수록 7일 최고가 커지고 붕괴가 준다(🌱 🚀 5% 안 +13%·붕괴 22% → 40%+ +42%·6%)."""
+    cand = []
+    if sup.get("node1") is not None:
+        cand.append((float(sup["node1"]), "매물대"))
+    if ob4 is not None:
+        cand.append((price * (1 + ob4), "4h OB"))
+    if not cand:
+        return {"bar_px": None, "bar_pct": None, "bar_kind": None}
+    px, kind = min(cand)
+    return {"bar_px": px, "bar_pct": float(px / price - 1), "bar_kind": kind}
 
 
 def _qv(df15: pd.DataFrame) -> np.ndarray:
@@ -1101,6 +1118,7 @@ def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                     dd.update(box_h=_box_hours(hi, lo, w0i), up30=sup["near30"], poc7_low=_poc7_vs_low(df15, ti, k),
                               zones_broken=_zones_all_broken(df15, w0i, ti, k), tgt1=sup["tgt1"], tgt2=sup["tgt2"],
                               alert_price=float(c[k]))
+                    dd.update(_barrier(sup, _bear_ob_above(df4h, df15.index[k], float(c[k])), float(c[k])))
                 if params.early_box_max is not None:
                     # 📦 박스 위험 재료 — 1파 시작 전 7일(672봉) 범위 · 1파 고점이 그 고점 대비 어디 · 1파 동안 CVD 비율
                     p0 = max(0, w0i - 672)
