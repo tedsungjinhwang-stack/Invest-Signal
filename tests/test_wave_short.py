@@ -34,7 +34,7 @@ def test_short_at_inverse_fib_113_with_bear_divergence():
     assert ev[0].bar_time == df.index[first] and first >= len(df) - 5               # 1.13에 처음 닿은 봉
     d.update(turnover_24h=5e6, gain_24h=0.4)
     line = notify._event_line(ev[0], "u", "X", "crypto")
-    assert "파동 +53% · 되돌림 0.38" in line and "1.13 1.519" in line and "하락다이버" in line and "$5.0M" in line
+    assert "1~3파 +53% · 4파 되돌림 0.38" in line and "1.13 1.519" in line and "하락다이버" in line and "$5.0M" in line
     assert ws.detect(_frame(extra=10), "XUSDT") == []                         # 지나간 건 안 낸다
 
 

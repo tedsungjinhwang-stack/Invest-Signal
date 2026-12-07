@@ -672,8 +672,8 @@ def _event_line(e, url: str, name: str, kind: str) -> str:
     if e.signal == "vwap_onset":
         tags += _band_tags(d)
     if e.signal == "wave_short":
-        # 📉 파동끝 숏(12-07) — 파동(C파 시작→첫 고점) · 첫 되돌림 비율 · 역피보 자리 · RSI 다이버
-        tags.append(f"파동 {_pct(d['wave'])} · 되돌림 {d['retrace']:.3f}")
+        # 📉 파동끝 숏(12-07) — 1~3파(C파 시작→첫 고점) · 4파 되돌림(0.382) · 5파 역피보 자리 · RSI 다이버
+        tags.append(f"1~3파 {_pct(d['wave'])} · 4파 되돌림 {d['retrace']:.3f}")
         lv = d.get("levels") or {}
         tags.append(" · ".join(f"{k} {_fmt_price(v)}" for k, v in lv.items()))
         if d.get("rsi_top") is not None:
