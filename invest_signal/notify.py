@@ -407,8 +407,9 @@ def _band_tags(d: dict) -> list[str]:
         if d.get("trophy"):
             # 🏆(12-07) — 🅱️B파 예상 & 💪SOS & (💧스윕 또는 🌱스프링)
             why = ["SOS"] + (["스윕"] if d.get("sweep") else []) + (["스프링"] if d.get("spring") else [])
-            if d.get("poc30") is not None:
-                why.append(f"30일 매물중심 {_pct(d['poc30'])}")      # 12-07 — 30일 매물 중심이 지금가 +5% 안(되찾음)
+            if "ob4_above" in d:
+                # 12-07 — 위 +5% 안 4h 하락 OB 없음(조건). 그 위 가장 가까운 것까지 거리
+                why.append("위 4h OB " + (_pct(d["ob4_above"]) if d["ob4_above"] is not None else "없음"))
             head.insert(0, f"🏆({'·'.join(why)})")
             extra = []
             if d.get("road"):

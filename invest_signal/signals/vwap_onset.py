@@ -132,6 +132,8 @@ class Params:
     early_trophy_only: bool = False
     # ↩️ 🏆 매물대(12-07) — 30일(4h 180봉) 매물 중심(POC)이 지금가 +이만큼 안(이미 매물대를 되찾음)일 때만 🏆. None이면 안 본다.
     burst_trophy_poc30: float | None = None
+    # ↩️ 🏆 위 4h 하락 오더블록(12-07 · 두 달 검증) — 지금가 +이만큼 안에 안 뚫린 4h 하락 OB가 있으면 🏆 아님. None이면 안 본다.
+    burst_trophy_ob4: float | None = None
     # 🛣️ 길 비어있음 — 75일(4h 450봉) 매물 중 지금가 +20~50% 구간 비율이 이만큼 이하면 표시
     burst_road_mid: float = 0.15
     # 🚀 만 받기(12-07 요청) — 🌱 15분 돌파 되돌림: ⭐3+ & 매물대(박스 짧음·바로 위 얇음) & 붕괴방지. early_rocket() 참고
@@ -741,12 +743,19 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                     # 롱(1파 시작 손절·고점+5% 익절·48h) +0.96%(앞 +1.5/뒤 +0.5) · 붕괴 31%(전체 44%)
                     sw, sp, so = _sweep(lo, w0i, ti, k), _spring(lo, c, w0i), _sos(df15, w0i, ti)
                     trophy = bool(d.get("wave_pos") == "B" and not d.get("done_1to1") and so and (sw or sp))
-                    if trophy and params.burst_trophy_poc30 is not None:
-                        # 12-07 — 🏆 중 30일 매물 중심을 되찾은 것만(126→55건 · 붕괴 34→24% · +0.87→+4.26% · 4등분 모두 +)
-                        d.update(_burst_supply(df4h, df15.index[k], float(c[k])), alert_price=float(c[k]))
-                        trophy = d["poc30"] is not None and d["poc30"] <= params.burst_trophy_poc30
+                    if trophy and (params.burst_trophy_poc30 is not None or params.burst_trophy_ob4 is not None):
+                        d.update(_burst_supply(df4h, df15.index[k], float(c[k])), alert_price=float(c[k]),
+                                 ob4_above=_bear_ob_above(df4h, df15.index[k], float(c[k])))
+                        if params.burst_trophy_poc30 is not None:
+                            # 12-07 — 30일 매물 중심 회복만(38일 +0.87→+4.26%) — 단 10월(처음 보는 기간)엔 +1.75→+0.30%로 안 맞음
+                            trophy = d["poc30"] is not None and d["poc30"] <= params.burst_trophy_poc30
+                        if params.burst_trophy_ob4 is not None:
+                            # 12-07 두 달(10-01~12-04) — 위 +5% 안 4h 하락 OB 없음: 220→159건(하루 ~2.4) · 붕괴 26→19% ·
+                            # +1.33→+2.26%(13일씩 5구간 모두 +) · 있으면 붕괴 38% · −1.08%(5구간 모두 −)
+                            ob = d["ob4_above"]
+                            trophy = trophy and not (ob is not None and ob <= params.burst_trophy_ob4)
+                        # 참고 표시(거르지 않음) — 🛣️ 위 +20~50% 매물 얇음 · ⚓ 되돌림이 1파 매물 중심까지(두 달 검증에선 효과 약함)
                         d["road"] = bool(trophy and d["mid75"] is not None and d["mid75"] <= params.burst_road_mid)
-                        # 🎯(12-07) — 되돌림이 1파 매물 중심(1파 POC)까지 내려옴: 위 조건 55건 중 35건 · C파 1:1 33→40% · +7.1%
                         d["leg_poc_tap"] = bool(trophy and _leg_poc_tap(df15, w0i, ti, k))
                     d.update(sweep=sw, spring=sp, sos=so, trophy=trophy)
                     if params.burst_trophy_only and not d["trophy"]:
@@ -843,6 +852,31 @@ def _burst_supply(df4h: pd.DataFrame | None, at, price: float) -> dict:
 
 def _qv(df15: pd.DataFrame) -> np.ndarray:
     return (df15["QuoteVolume"] if "QuoteVolume" in df15 else df15["Volume"] * df15["Close"]).to_numpy(float)
+
+
+def _bear_ob_above(df4h: pd.DataFrame | None, at, price: float, look: int = 450) -> float | None:
+    """↩️ 🏆 위 4h 하락 오더블록(12-07) — 알림 봉이 든 4h봉 전까지 75일(450봉) 안, 양봉 뒤 3봉 안에 그 저가 아래로
+    종가가 내려가고(2×ATR14 하락) 그 뒤 종가로 고가를 다시 넘지 않은(안 뚫린) 양봉 = 하락 OB. 지금가 +0.3% 위에 있는
+    것 중 가장 가까운 OB 하단까지 거리. 없으면 None."""
+    if df4h is None or len(df4h) == 0 or not price > 0:
+        return None
+    end = int(np.searchsorted(df4h.index, at, side="right")) - 1     # 알림 봉이 든 4h봉(진행 중일 수 있다)
+    if end < 20:
+        return None
+    o, h, l, c = (df4h[k].to_numpy(float) for k in ("Open", "High", "Low", "Close"))
+    tr = pd.Series(h - l).rolling(14).mean().to_numpy()
+    best = None
+    for i in range(max(14, end - look), end - 3):
+        if not (c[i] > o[i] and l[i] > price * 1.003):
+            continue
+        nxt = slice(i + 1, i + 4)
+        if not (c[nxt] < l[i]).any() or h[i] - np.nanmin(l[nxt]) < 2 * tr[i]:
+            continue
+        if (c[i + 1:end] > h[i]).any():                                 # 이미 뚫림(완화) — 닫힌 4h봉 종가로만 본다
+            continue
+        dist = float(l[i] / price - 1)
+        best = dist if best is None else min(best, dist)
+    return best
 
 
 def _leg_poc_tap(df15: pd.DataFrame, w0i: int, ti: int, k: int) -> bool:
