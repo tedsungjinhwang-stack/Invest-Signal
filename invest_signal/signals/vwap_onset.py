@@ -134,6 +134,8 @@ class Params:
     burst_trophy_poc30: float | None = None
     # ↩️ 🏆 위 4h 하락 오더블록(12-07 · 두 달 검증) — 지금가 +이만큼 안에 안 뚫린 4h 하락 OB가 있으면 🏆 아님. None이면 안 본다.
     burst_trophy_ob4: float | None = None
+    # ↩️ 🏆 추세 조건(12-07 · 두 달 검증) — 1파 고점이 W0 전 7일 고점을 넘었거나 지금가가 일봉 20선 위. 붕괴 22→10%
+    burst_trophy_trend: bool = False
     # 🛣️ 길 비어있음 — 75일(4h 450봉) 매물 중 지금가 +20~50% 구간 비율이 이만큼 이하면 표시
     burst_road_mid: float = 0.15
     # 🚀 만 받기(12-07 요청) — 🌱 15분 돌파 되돌림: ⭐3+ & 매물대(박스 짧음·바로 위 얇음) & 붕괴방지. early_rocket() 참고
@@ -755,6 +757,13 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                             # +1.33→+2.26%(13일씩 5구간 모두 +) · 있으면 붕괴 38% · −1.08%(5구간 모두 −)
                             ob = d["ob4_above"]
                             trophy = trophy and not (ob is not None and ob <= params.burst_trophy_ob4)
+                        if params.burst_trophy_trend:
+                            # 12-07 두 달(10-01~12-04) — 1파가 7일 고점 돌파 또는 일봉 20선 위: 🏆 159→81건(하루 ~1.2) ·
+                            # 붕괴 22→10%(10월 14→7 · 기존 28→14) · +2.26→+4.83%(13일씩 5구간 모두 +) · 빠지는 쪽 붕괴 35% · −0.4%
+                            p0 = max(0, w0i - 672)
+                            d["brk7d"] = bool(w0i - p0 > 0 and top > np.nanmax(hi[p0:w0i]))
+                            d["d_ma20"] = _daily_ma20_dist(df4h, df15.index[k], float(c[k]))
+                            trophy = trophy and (d["brk7d"] or (d["d_ma20"] is not None and d["d_ma20"] > 0))
                         # 참고 표시(거르지 않음) — 🛣️ 위 +20~50% 매물 얇음 · ⚓ 되돌림이 1파 매물 중심까지(두 달 검증에선 효과 약함)
                         d["road"] = bool(trophy and d["mid75"] is not None and d["mid75"] <= params.burst_road_mid)
                         d["leg_poc_tap"] = bool(trophy and _leg_poc_tap(df15, w0i, ti, k))
@@ -869,6 +878,19 @@ def _barrier(sup: dict, ob4: float | None, price: float) -> dict:
 
 def _qv(df15: pd.DataFrame) -> np.ndarray:
     return (df15["QuoteVolume"] if "QuoteVolume" in df15 else df15["Volume"] * df15["Close"]).to_numpy(float)
+
+
+def _daily_ma20_dist(df4h: pd.DataFrame | None, at, price: float) -> float | None:
+    """일봉 20선 대비 지금가(12-07) — 오늘(UTC) 전까지 마감된 일봉 종가 19개(4h 프레임의 그날 마지막 종가) + 진행 중인
+    오늘 = 지금가로 20선을 만든다(장 마감 종가를 미리 쓰지 않는다). 못 재면 None."""
+    if df4h is None or len(df4h) == 0 or not price > 0:
+        return None
+    cl = df4h["Close"]
+    past = cl[cl.index < pd.Timestamp(at).floor("1D")]
+    daily = past.groupby(past.index.floor("1D")).last()
+    if len(daily) < 19:
+        return None
+    return float(price / ((float(daily.iloc[-19:].sum()) + price) / 20) - 1)
 
 
 def _bear_ob_above(df4h: pd.DataFrame | None, at, price: float, look: int = 450) -> float | None:

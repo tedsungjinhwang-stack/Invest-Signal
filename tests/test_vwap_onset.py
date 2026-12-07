@@ -1078,3 +1078,37 @@ def test_bear_ob_above_and_trophy_ob4_gate(monkeypatch):
     assert "🏆(SOS·스윕·위 4h OB +8.0%)" in " · ".join(notify._band_tags(d))
     ob["v"] = None
     assert vo.pullbacks(df.iloc[:294], df, "XUSDT", p)[0].detail["trophy"]
+
+
+def test_daily_ma20_dist_and_trophy_trend_gate(monkeypatch):
+    idx = pd.date_range("2026-10-01", periods=30 * 6, freq="4h", tz="UTC")
+    c = np.r_[np.full(20 * 6, 1.0), np.full(10 * 6, 2.0)]
+    df4 = pd.DataFrame({"Open": c, "High": c, "Low": c, "Close": c}, index=idx)
+    at = pd.Timestamp("2026-10-30 13:15", tz="UTC")
+    # 10-30 전 마감 일봉 19개 = 10-11~10-29: 1.0 × 10 + 2.0 × 9 = 28 → 20선 (28 + 지금가 2) / 20 = 1.5
+    assert abs(vo._daily_ma20_dist(df4, at, 2.0) - (2.0 / 1.5 - 1)) < 1e-9
+    df4.loc[df4.index >= pd.Timestamp("2026-10-30", tz="UTC"), "Close"] = 99.0      # 오늘 마감 종가는 안 쓴다
+    assert abs(vo._daily_ma20_dist(df4, at, 2.0) - (2.0 / 1.5 - 1)) < 1e-9
+    assert vo._daily_ma20_dist(df4.iloc[:60], at, 2.0) is None                        # 일봉 19개 부족
+
+    n = 300
+    idx = pd.date_range("2026-11-20", periods=n, freq="15min", tz="UTC")
+    c = np.full(n, 100.0); v = np.full(n, 1000.0)
+    c[290] = 106.0; v[290] = 20000.0
+    c[291:293] = [110.0, 110.0]; c[293:] = 105.0
+    df = pd.DataFrame({"Open": c, "High": c * 1.001, "Low": c * 0.999, "Close": c, "Volume": v}, index=idx)
+    monkeypatch.setattr(vo, "_state", lambda a, b, p: _fake_state(df, True))
+    for k in ("_sweep", "_sos"):
+        monkeypatch.setattr(vo, k, lambda *a: True)
+    monkeypatch.setattr(vo, "_bear_ob_above", lambda *a: None)
+    ma = {"v": -0.05}
+    monkeypatch.setattr(vo, "_daily_ma20_dist", lambda *a: ma["v"])
+    p = _bp(burst_pullback=0.382, grace_bars=4, burst_trophy_ob4=0.05, burst_trophy_trend=True)
+    d = vo.pullbacks(df.iloc[:294], df, "XUSDT", p)[0].detail
+    assert d["brk7d"] is True and d["trophy"]                           # 1파(110)가 그 전 7일 고점(100.1) 돌파
+    df2 = df.copy(); df2.iloc[100, df2.columns.get_loc("High")] = 200.0  # 7일 안에 더 높은 고점
+    d = vo.pullbacks(df2.iloc[:294], df2, "XUSDT", p)[0].detail
+    assert d["brk7d"] is False and not d["trophy"]                     # 돌파 아님 · 20선 아래 → 🏆 아님
+    ma["v"] = 0.04
+    d = vo.pullbacks(df2.iloc[:294], df2, "XUSDT", p)[0].detail
+    assert d["trophy"] and "일봉20선 +4.0%" in " · ".join(notify._band_tags(d))

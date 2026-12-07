@@ -422,6 +422,10 @@ def _band_tags(d: dict) -> list[str]:
         if d.get("trophy"):
             # 🏆(12-07) — 🅱️B파 예상 & 💪SOS & (💧스윕 또는 🌱스프링)
             why = ["SOS"] + (["스윕"] if d.get("sweep") else []) + (["스프링"] if d.get("spring") else [])
+            if d.get("brk7d"):
+                why.append("7일고점 돌파")                            # 12-07 — 추세 조건(둘 중 하나)
+            if d.get("d_ma20") is not None and d["d_ma20"] > 0:
+                why.append(f"일봉20선 {_pct(d['d_ma20'])}")
             if "ob4_above" in d:
                 # 12-07 — 위 +5% 안 4h 하락 OB 없음(조건). 그 위 가장 가까운 것까지 거리
                 why.append("위 4h OB " + (_pct(d["ob4_above"]) if d["ob4_above"] is not None else "없음"))
