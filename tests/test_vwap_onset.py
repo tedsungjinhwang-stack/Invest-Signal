@@ -939,7 +939,8 @@ def test_burst_supply_poc30_and_road():
     df4.loc[idx[50:200], "QuoteVolume"] = 5000.0                    # 그 자리 매물 두꺼움
     assert vo._burst_supply(df4, at, 1.0)["mid75"] > 0.15
     assert vo._burst_supply(df4, at, 0.8)["poc30"] > 0.2            # 지금가가 매물 중심 아래
-    assert vo._burst_supply(df4.iloc[:100], at, 1.0) == {"poc30": None, "mid75": None}   # 4h 부족
+    assert vo._burst_supply(df4.iloc[:100], at, 1.0) == {"poc30": None, "near30": None, "mid75": None,
+                                                         "tgt1": None, "tgt2": None}                # 4h 부족
     assert vo._burst_supply(None, at, 1.0)["poc30"] is None
 
 
@@ -977,3 +978,52 @@ def test_pullback_trophy_poc30_gate_and_tags(monkeypatch):
                                                         burst_trophy_only=True)) == []
     supply = {"poc30": None, "mid75": None}                             # 못 재면 🏆 아님
     assert not vo.pullbacks(df.iloc[:294], df, "XUSDT", p2)[0].detail["trophy"]
+
+
+def test_rocket_helpers():
+    hi = np.r_[np.full(50, 1.30), np.full(40, 1.10), [1.0]] * 1.0
+    lo = np.r_[np.full(50, 1.20), np.full(40, 1.00), [0.98]]
+    assert vo._box_hours(hi, lo, 90) == 10.0          # W0 앞 40봉(10h)만 15% 폭 안
+    n = 120
+    idx = pd.date_range("2026-11-20", periods=n, freq="15min", tz="UTC")
+    o = np.full(n, 1.0); c = np.full(n, 1.0); h = np.full(n, 1.01); l = np.full(n, 0.99); qv = np.full(n, 100.0)
+    # 1파 W0=60 → 고점 80: 70에 장대양봉(앞 69 음봉 = OB 1.03~1.05)
+    for i in range(61, 81):
+        c[i] = o[i] = 1.0 + (i - 60) * 0.01; h[i] = c[i] + 0.005; l[i] = c[i] - 0.005
+    o[69], c[69], h[69], l[69] = 1.05, 1.04, 1.05, 1.03
+    o[70], c[70], h[70], l[70] = 1.04, 1.12, 1.12, 1.04
+    qv[61:81] = 1000.0; qv[65] = 9000.0                 # 1파 매물 중심 ≈ 1.05
+    df = pd.DataFrame({"Open": o, "High": h, "Low": l, "Close": c, "QuoteVolume": qv}, index=idx)
+    df.iloc[81:, :4] = 1.08; df.loc[df.index[81:], "QuoteVolume"] = 100.0
+    assert not vo._zones_all_broken(df, 60, 80, 90)     # 되돌림이 OB까지 안 내려옴
+    assert not vo._leg_poc_tap(df, 60, 80, 90)
+    df.loc[df.index[85], ["Low", "Close"]] = [0.995, 0.998]  # W0(0.99) 위 · 1파 OB·FVG 모두 종가로 뚫음 · 매물중심 닿음
+    assert vo._zones_all_broken(df, 60, 80, 90) and vo._leg_poc_tap(df, 60, 80, 90)
+    assert abs(vo._poc7_vs_low(df, 80, 90) - (1.05 / 0.995 - 1)) < 0.01  # 7일 매물 중심 1.05(65봉) · 되돌림 저점 0.995
+    d = {"score": 3, "box_h": 20.0, "up30": 0.2, "poc7_low": 0.05, "zones_broken": False}
+    assert vo.early_rocket(d)
+    for k, v in (("score", 2), ("box_h", 40.0), ("box_h", None), ("up30", 0.3), ("up30", None), ("poc7_low", -0.02),
+                 ("zones_broken", True)):
+        assert not vo.early_rocket({**d, k: v})
+    assert vo.early_rocket({**d, "poc7_low": None})       # 7일 매물 못 재면 막지 않는다
+
+
+def test_burst_supply_targets_and_tags():
+    n = 500
+    idx = pd.date_range("2026-08-01", periods=n, freq="4h", tz="UTC")
+    c = np.full(n, 1.0); qv = np.full(n, 1000.0)
+    qv[:] = 500.0
+    c[:100] = 1.6; qv[:100] = 3000.0                     # 멀리 큰 마디 +60%(가장 큼)
+    c[100:200] = 1.25; qv[100:200] = 2000.0              # 가까운 큰 마디 +25%(최대의 절반 이상)
+    df4 = pd.DataFrame({"High": c + 0.005, "Low": c - 0.005, "QuoteVolume": qv}, index=idx)
+    r = vo._burst_supply(df4, idx[-1] + pd.Timedelta(minutes=15), 1.0)
+    assert abs(r["tgt1"] - 1.25) < 0.02 and abs(r["tgt2"] - 1.6) < 0.02
+    d = {"stage": vo.EARLY_STAGE, "rocket": True, "box_h": 20.0, "up30": 0.12, "alert_price": 1.0, **r}
+    tags = " · ".join(notify._band_tags(d))
+    assert "🚀(박스 20h · 위 +20% 매물 12%)" in tags and "🎯목표 매물대 1차" in tags and "2차" in tags
+    assert notify._target_tag({"alert_price": 1.0, "tgt1": 1.25, "tgt2": 1.251}).count("차") == 1   # 같은 마디면 한 번
+    assert notify._target_tag({"alert_price": 1.0}) is None
+    b = {"stage": "💥되돌림", "trophy": True, "sweep": True, "retrace": 0.4, "poc30": 0.01, "road": True, "mid75": 0.1,
+         "leg_poc_tap": True, "alert_price": 1.0, "tgt1": 1.07, "tgt2": 1.15}
+    tb = " · ".join(notify._band_tags(b))
+    assert "🛣️길 비어있음" in tb and "⚓1파 매물중심까지 되돌림" in tb and "🎯목표 매물대 1차" in tb

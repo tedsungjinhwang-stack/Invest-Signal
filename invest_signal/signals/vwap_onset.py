@@ -134,6 +134,8 @@ class Params:
     burst_trophy_poc30: float | None = None
     # 🛣️ 길 비어있음 — 75일(4h 450봉) 매물 중 지금가 +20~50% 구간 비율이 이만큼 이하면 표시
     burst_road_mid: float = 0.15
+    # 🚀 만 받기(12-07 요청) — 🌱 15분 돌파 되돌림: ⭐3+ & 매물대(박스 짧음·바로 위 얇음) & 붕괴방지. early_rocket() 참고
+    early_rocket_only: bool = False
 
 
 def _band_on_15m(df15: pd.DataFrame, df4h: pd.DataFrame, anchor: str,
@@ -741,9 +743,11 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                     trophy = bool(d.get("wave_pos") == "B" and not d.get("done_1to1") and so and (sw or sp))
                     if trophy and params.burst_trophy_poc30 is not None:
                         # 12-07 — 🏆 중 30일 매물 중심을 되찾은 것만(126→55건 · 붕괴 34→24% · +0.87→+4.26% · 4등분 모두 +)
-                        d.update(_burst_supply(df4h, df15.index[k], float(c[k])))
+                        d.update(_burst_supply(df4h, df15.index[k], float(c[k])), alert_price=float(c[k]))
                         trophy = d["poc30"] is not None and d["poc30"] <= params.burst_trophy_poc30
                         d["road"] = bool(trophy and d["mid75"] is not None and d["mid75"] <= params.burst_road_mid)
+                        # 🎯(12-07) — 되돌림이 1파 매물 중심(1파 POC)까지 내려옴: 위 조건 55건 중 35건 · C파 1:1 33→40% · +7.1%
+                        d["leg_poc_tap"] = bool(trophy and _leg_poc_tap(df15, w0i, ti, k))
                     d.update(sweep=sw, spring=sp, sos=so, trophy=trophy)
                     if params.burst_trophy_only and not d["trophy"]:
                         break
@@ -802,9 +806,10 @@ def _vp_bins(hi: np.ndarray, lo: np.ndarray, v: np.ndarray, nb: int) -> tuple:
 def _burst_supply(df4h: pd.DataFrame | None, at, price: float) -> dict:
     """↩️ 🏆 매물대(12-07) — 알림 봉이 든 4h봉 **전까지**.
     poc30: 30일(180봉) 매물 중심(POC)이 지금가 대비 몇 % 위(음수면 아래) — 크게 간 ↩️는 −2~+2%, 안 오른 건 +17%.
+    near30: 30일 매물 중 지금가~+20% 구간 비율 — 🌱 크게 간 건 15~20%, 안 오른 건 33%(🚀 바로 위 얇음).
     mid75: 75일(450봉) 매물 중 지금가 +20~50% 구간 비율 — 크게 간 건 10%, 안 오른 건 23%(🛣️ 길 비어있음).
     못 재면(4h 부족·거래대금 없음) None."""
-    out = {"poc30": None, "mid75": None}
+    out = {"poc30": None, "near30": None, "mid75": None, "tgt1": None, "tgt2": None}
     if df4h is None or len(df4h) == 0 or "QuoteVolume" not in df4h or not price > 0:
         return out
     m = int(np.searchsorted(df4h.index, at, side="right")) - 1
@@ -818,9 +823,97 @@ def _burst_supply(df4h: pd.DataFrame | None, at, price: float) -> dict:
         mid = (ed[:-1] + ed[1:]) / 2
         if key == "poc30":
             out[key] = float(mid[int(np.argmax(w))] / price - 1)
+            out["near30"] = float(w[(mid > price) & (mid <= price * 1.2)].sum() / w.sum())
         else:
             out[key] = float(w[(mid > price * 1.2) & (mid <= price * 1.5)].sum() / w.sum())
+    # 🎯 목표 매물대(12-07 요청) — 75일(없으면 30일 이상 있는 만큼) 매물 중 지금가 +5% 위:
+    # 1차 = 가장 가까운 큰 마디(최대 마디의 절반 이상) · 2차 = 가장 큰 마디. 🌱 🚀 중앙 +29%·+59%(48h 도달 25%·11%) ·
+    # ↩️ 🏆 +7%·+15%(43%·41%)
+    a = max(0, m - 450)
+    if m - a >= 180:
+        ed, w = _vp_bins(hi[a:m], lo[a:m], v[a:m], 100)
+        mid = (ed[:-1] + ed[1:]) / 2
+        up = mid > price * 1.05
+        if w.sum() > 0 and up.any():
+            big = np.flatnonzero(up & (w >= 0.5 * w.max()))
+            out["tgt1"] = float(mid[big[0]]) if len(big) else None
+            out["tgt2"] = float(mid[up][int(np.argmax(w[up]))])
     return out
+
+
+def _qv(df15: pd.DataFrame) -> np.ndarray:
+    return (df15["QuoteVolume"] if "QuoteVolume" in df15 else df15["Volume"] * df15["Close"]).to_numpy(float)
+
+
+def _leg_poc_tap(df15: pd.DataFrame, w0i: int, ti: int, k: int) -> bool:
+    """🎯 1파(w0i~ti) 15m 매물대(60칸)의 중심(POC)을 되돌림 저점(ti 뒤~k)이 +0.5% 안까지 내려왔나."""
+    if k <= ti or ti <= w0i:
+        return False
+    hi, lo = (df15[x].to_numpy(float) for x in ("High", "Low"))
+    ed, w = _vp_bins(hi[w0i:ti + 1], lo[w0i:ti + 1], _qv(df15)[w0i:ti + 1], 60)
+    if not w.sum() > 0:
+        return False
+    poc = float((ed[int(np.argmax(w))] + ed[int(np.argmax(w)) + 1]) / 2)
+    return bool(np.nanmin(lo[ti + 1:k + 1]) <= poc * 1.005)
+
+
+def _box_hours(hi: np.ndarray, lo: np.ndarray, w0i: int, width: float = 0.15, cap: int = 2000) -> float:
+    """🚀 1파 시작(W0) 전 박스 — W0에서 거꾸로 고가/저가 폭이 width(15%) 안에 머문 시간(h).
+    🌱 크게 간 건 ~31h, 안 오른 건 50h, 붕괴는 62h(12-07)."""
+    n = 0
+    while w0i - n - 1 >= 0 and n < cap:
+        a = w0i - n - 1
+        if np.nanmax(hi[a:w0i + 1]) / np.nanmin(lo[a:w0i + 1]) - 1 > width:
+            break
+        n += 1
+    return n / 4
+
+
+def _poc7_vs_low(df15: pd.DataFrame, ti: int, k: int, bars: int = 672, bins: int = 120) -> float | None:
+    """🚀 붕괴방지 — 최근 7일(15m 672봉+알림 봉) 매물 중심(POC)이 되돌림 저점 대비 몇 %. ±3% 안이면 박스 한가운데
+    (붕괴 56% · 12-07)."""
+    hi, lo = (df15[x].to_numpy(float) for x in ("High", "Low"))
+    a = max(0, k - bars)
+    ed, w = _vp_bins(hi[a:k + 1], lo[a:k + 1], _qv(df15)[a:k + 1], bins)
+    if not w.sum() > 0:
+        return None
+    pb = float(np.nanmin(lo[ti + 1:k + 1])) if k > ti else float(lo[k])
+    i = int(np.argmax(w))
+    return float((ed[i] + ed[i + 1]) / 2 / pb - 1)
+
+
+def _zones_all_broken(df15: pd.DataFrame, w0i: int, ti: int, k: int) -> bool:
+    """🚀 붕괴방지 — 1파 안 수요 구역(상승 FVG · 장대양봉 앞 마지막 음봉 OB, W0 위) 중 되돌림이 닿은 것이 있고,
+    닿은 것 모두를 종가로 뚫었나(12-07 · 롱 −1.5~−2.5%)."""
+    o, hi, lo, c = (df15[x].to_numpy(float) for x in ("Open", "High", "Low", "Close"))
+    w0 = lo[w0i]
+    tr = pd.Series(hi - lo).rolling(14).mean().to_numpy()
+    zs = [(i, hi[i - 2], lo[i]) for i in range(w0i + 2, ti + 1) if lo[i] > hi[i - 2]]
+    for d in range(max(w0i, 14), ti + 1):
+        if c[d] - o[d] >= 1.5 * tr[d]:
+            js = [j for j in range(max(0, w0i - 8, d - 8), d) if c[j] < o[j]]
+            if js:
+                zs.append((d, lo[js[-1]], hi[js[-1]]))
+    zs = [z for z in zs if z[1] > w0]
+    pb = float(np.nanmin(lo[ti + 1:k + 1])) if k > ti else float(lo[k])
+    tapped = [z for z in zs if pb <= z[2]]
+    return bool(tapped) and all((c[z[0] + 1:k + 1] < z[1]).any() for z in tapped)
+
+
+ROCKET_MIN_SCORE, ROCKET_BOX_H, ROCKET_UP30, ROCKET_POC7 = 3, 36.0, 0.25, 0.03
+
+
+def early_rocket(d: dict) -> bool:
+    """🌱 🚀(12-07 요청) — ⭐3+ & 매물대(1파 전 박스 36h 이하 · 30일 매물 중 바로 위 +20% 안 25% 이하) &
+    붕괴방지(7일 매물 중심이 되돌림 저점 ±3% 아님 · 1파 OB·FVG 다 뚫림 아님).
+    🌱 1,518건(38일): 133건(하루 ~3.5) · 붕괴 25%(전체 46%) · C파 0.618 71% · 1:1 48% · 1.272 32% ·
+    롱(1파 시작 손절·고점+5% 익절·48h) +2.22%(4등분 +4.2/+1.6/+2.5/+1.2) · +20% 간 종목 상당수 포함."""
+    box, up, poc7 = d.get("box_h"), d.get("up30"), d.get("poc7_low")
+    return bool((d.get("score") or 0) >= ROCKET_MIN_SCORE
+                and box is not None and box <= ROCKET_BOX_H
+                and up is not None and up <= ROCKET_UP30
+                and not (poc7 is not None and abs(poc7) <= ROCKET_POC7)
+                and not d.get("zones_broken"))
 
 
 def _zigzag(hi: np.ndarray, lo: np.ndarray, th: float, start: str) -> list:
@@ -969,6 +1062,11 @@ def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                 if params.early_trophy_only:
                     dd.update(sweep=_sweep(lo, w0i, ti, k), prior_decline=_prior_decline(hi, lo, w0i),
                               crash_parts=_crash_parts(df15, w0i, ti, k))
+                if params.early_rocket_only:
+                    sup = _burst_supply(df4h, df15.index[k], float(c[k]))
+                    dd.update(box_h=_box_hours(hi, lo, w0i), up30=sup["near30"], poc7_low=_poc7_vs_low(df15, ti, k),
+                              zones_broken=_zones_all_broken(df15, w0i, ti, k), tgt1=sup["tgt1"], tgt2=sup["tgt2"],
+                              alert_price=float(c[k]))
                 if params.early_box_max is not None:
                     # 📦 박스 위험 재료 — 1파 시작 전 7일(672봉) 범위 · 1파 고점이 그 고점 대비 어디 · 1파 동안 CVD 비율
                     p0 = max(0, w0i - 672)

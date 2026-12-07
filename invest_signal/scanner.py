@@ -1280,6 +1280,7 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
         burst_trophy_only=bool(s.get("burst_trophy_only", False)),
         burst_trophy_poc30=(float(s["burst_trophy_poc30"]) if s.get("burst_trophy_poc30") is not None else None),
         burst_road_mid=float(s.get("burst_road_mid", 0.15)),
+        early_rocket_only=bool(s.get("early_rocket_only", False)),
         early_trophy_only=bool(s.get("early_trophy_only", False)),
     )
     events, ongoing, thin, falling = [], [], 0, 0
@@ -1373,6 +1374,11 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
                     if not ev.detail["trophy"]:
                         early_cut += 1          # 12-07 🏆만 받기(요청)
                         continue
+                if params.early_rocket_only:
+                    ev.detail["rocket"] = vwap_onset.early_rocket(ev.detail)
+                    if not ev.detail["rocket"]:
+                        early_cut += 1          # 12-07 🚀만 받기(요청) — ⭐3+ · 매물대 · 붕괴방지
+                        continue
                 events.append(ev)
                 early_n += 1
         if entry_on and not got:
@@ -1382,7 +1388,7 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
     if events or ongoing or thin or falling or early_box or early_cut:
         log(f"[binance] 상승초입 {len(events) - burst_n - early_n}건 · 💥(폭증·되돌림·3파확정·1:1도달) {burst_n}건"
             f" · 🌱15분 돌파 되돌림 {early_n}건" + (f"(📦박스 위험 {early_box}건 제외)" if early_box else "")
-            + (f"(🏆 아님 {early_cut}건 제외)" if early_cut else "")
+            + (f"({'🚀' if params.early_rocket_only else '🏆'} 아님 {early_cut}건 제외)" if early_cut else "")
             + f" · 추적 {len(ongoing)}건"
             + (f" · 거래대금 하한 미달 {thin}건 제외" if thin else "")
             + (f" · 24h 하락 {falling}건 제외" if falling else "")

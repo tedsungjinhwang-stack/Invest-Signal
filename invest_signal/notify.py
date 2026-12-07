@@ -311,6 +311,17 @@ def _by_gain_desc(e):
 BAND_NAME = {"M": "월상단", "Q": "분기상단"}
 
 
+def _target_tag(d: dict) -> str | None:
+    """🎯 목표 매물대(12-07 요청) — 75일 매물 중 지금가 +5% 위 가장 가까운 큰 마디(1차)·가장 큰 마디(2차)."""
+    px, t1, t2 = d.get("alert_price"), d.get("tgt1"), d.get("tgt2")
+    if not px or (t1 is None and t2 is None):
+        return None
+    parts = [f"1차 {_fmt_price(t1)}({_pct(t1 / px - 1)})"] if t1 is not None else []
+    if t2 is not None and (t1 is None or abs(t2 / t1 - 1) >= 0.01):     # 1차와 같은 마디면 한 번만
+        parts.append(f"2차 {_fmt_price(t2)}({_pct(t2 / px - 1)})")
+    return "🎯목표 매물대 " + " · ".join(parts)
+
+
 def _band_tags(d: dict) -> list[str]:
     """🟢상승초입 줄 — **어느 배열로 섰는지**와 **어느 밴드에 얼마나 붙었는지**.
 
@@ -354,6 +365,12 @@ def _band_tags(d: dict) -> list[str]:
         # 되돌림%·1파·CVD·배열 안 적음). 거래대금·1h·4h·24h 상승률은 줄 공통 칸이 붙인다. ✅파동완성(0.786배+)만 표시.
         if d.get("trophy"):
             tags.append("🏆")     # 12-07 — ⭐2+ · 붕괴 위험 0~1 · 직전 하락 5파·복합 아님 · 1파 7%+ · 💧스윕
+        if d.get("rocket"):
+            # 🚀(12-07) — ⭐3+ · 1파 전 박스 짧음 · 바로 위(+20%) 매물 얇음 · 7일 매물 중심 아님 · 1파 OB·FVG 안 다 뚫림
+            tags.append(f"🚀(박스 {d['box_h']:.0f}h · 위 +20% 매물 {d['up30'] * 100:.0f}%)")
+            tg = _target_tag(d)
+            if tg:
+                tags.append(tg)
         if d.get("score") is not None:
             # ⭐ 크게 움직일 점수(12-07) — 1파+10%·OI+5%·4h+3%·1h장기선 상승·위 매물 적음·호가 얇음 중 몇 개
             parts = d.get("score_parts") or ()
@@ -393,9 +410,17 @@ def _band_tags(d: dict) -> list[str]:
             if d.get("poc30") is not None:
                 why.append(f"30일 매물중심 {_pct(d['poc30'])}")      # 12-07 — 30일 매물 중심이 지금가 +5% 안(되찾음)
             head.insert(0, f"🏆({'·'.join(why)})")
+            extra = []
             if d.get("road"):
                 # 🛣️(12-07) — 위 +20~50% 구간 매물이 얇다(75일 매물 중 15% 이하) — 가장 강한 자리
-                head.insert(1, f"🛣️길 비어있음(+20~50% 매물 {d['mid75'] * 100:.0f}%)")
+                extra.append(f"🛣️길 비어있음(+20~50% 매물 {d['mid75'] * 100:.0f}%)")
+            if d.get("leg_poc_tap"):
+                # ⚓(12-07) — 되돌림이 1파 매물 중심까지 내려옴(C파 1:1 40% · 붕괴 26%)
+                extra.append("⚓1파 매물중심까지 되돌림")
+            tg = _target_tag(d)
+            if tg:
+                extra.append(tg)
+            head[1:1] = extra
         tags[0:0] = head
         if d.get("done_1to1"):
             # ✅ 💥 1파가 직전 파동의 1:1 이상을 채운 자리(11-28 · GUN·TAG) — 진입이 아니라 완성 알림
