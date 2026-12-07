@@ -37,12 +37,12 @@ def chart_url(symbol: str, kind: str, market: str = "US") -> str:
     return f"https://www.tradingview.com/symbols/{symbol}/"
 
 
-SIGNAL_EMOJI = {"하따봉": "🧨", "급등봉": "🚀", "일봉 눌림": "📅", "상승초입": "🟢", "ABC B파 되돌림": "🅱️", "파동끝 숏": "📉", "3파초입": "3️⃣", "3파확정": "3️⃣", "눌림목": "🔵", "펌핑초기": "🌱",
+SIGNAL_EMOJI = {"하따봉": "🧨", "급등봉": "🚀", "일봉 눌림": "📅", "상승초입": "🟢", "15분 돌파 되돌림": "🌱", "파동끝 숏": "📉", "3파초입": "3️⃣", "3파확정": "3️⃣", "눌림목": "🔵", "펌핑초기": "🌱",
                 "파동": "🌊", "크립토 모멘텀 눌림목/이탈": "⚡", "세력 이탈": "🚨",
                 "하락 CHoCH": "🔻", "하락전환": "🔻"}
 # 🚀급등봉이 맨 위다 — 방금 터진 봉이라 시의성이 제일 짧다. 나머지는
 # 자리(셋업)라 한두 시간 늦게 읽어도 뜻이 안 변하지만 이건 변한다.
-SIGNAL_ORDER = ["하따봉", "급등봉", "일봉 눌림", "상승초입", "ABC B파 되돌림", "파동끝 숏", "3파초입", "3파확정", "눌림목", "펌핑초기", "파동",
+SIGNAL_ORDER = ["하따봉", "급등봉", "일봉 눌림", "상승초입", "15분 돌파 되돌림", "파동끝 숏", "3파초입", "3파확정", "눌림목", "펌핑초기", "파동",
                 "크립토 모멘텀 눌림목/이탈", "세력 이탈", "하락 CHoCH", "하락전환"]
 PULLBACK_STAGES = ("타점", "대기")   # 그 외 stage는 시그널별로 따로 표기한다
 DISPLAY_GROUP = {"MSS": "눌림목", "풀백": "눌림목"}   # MSS는 눌림목 칸에 태그로 표시
@@ -171,7 +171,7 @@ WARN_TAG = "⚠️"
 ALWAYS_TITLES = {"big_bar": "🧨 <b>하따봉</b>", "spike_bar": "🚀 <b>급등봉</b>",
                  "daily_dip": "📅 <b>일봉 눌림</b>", "vwap_onset": "🟢 <b>상승초입</b>",
                  # 🌱 장기선 돌파 초입 되돌림(12-07) — vwap_onset이 항상 싣는 칸이면 같이 실리고, 머리만 따로
-                 "vwap_onset:🌱돌파되돌림": "🅱️ <b>ABC B파 되돌림</b>",
+                 "vwap_onset:🌱돌파되돌림": "🌱 <b>15분 돌파 되돌림</b>",
                  "wave_short": "📉 <b>파동끝 숏</b>",      # 12-07
                  "wave3_onset": "3️⃣ <b>3파 초입</b>",
                  "wave3_confirm": "3️⃣ <b>3파 확정</b>",
@@ -232,7 +232,7 @@ def fire_only_title(events, always=ALWAYS_SIGNALS) -> str:
     for e in events:
         k = _always_key(e, always)
         sk = f"{e.signal}:{e.detail.get('stage')}"
-        # 시그널째 실리는 줄이라도 그 변형에 따로 머리가 있으면 그걸 쓴다(12-07 · 🅱️ ABC B파 되돌림)
+        # 시그널째 실리는 줄이라도 그 변형에 따로 머리가 있으면 그걸 쓴다(12-07 · 🌱 15분 돌파 되돌림)
         present.add(sk if k and sk in ALWAYS_TITLES else k)
     for key, name in ALWAYS_TITLES.items():
         if (key in always or key.split(":")[0] in always) and key in present and name not in parts:
@@ -350,8 +350,10 @@ def _band_tags(d: dict) -> list[str]:
         if lv:
             tags.append(" · ".join(f"{k}배 {_fmt_price(v)}" for k, v in lv.items()))
     if d.get("stage") == "🌱돌파되돌림":
-        # 🅱️ 15m 장기선 돌파 초입 되돌림(12-06) — 칸 머리가 '🅱️ ABC B파 되돌림'이라 줄엔 이름도 안 적는다(12-07 요청 ·
+        # 🅱️ 15m 장기선 돌파 초입 되돌림(12-06) — 칸 머리가 '🌱 15분 돌파 되돌림'이라 줄엔 이름도 안 적는다(12-07 요청 ·
         # 되돌림%·1파·CVD·배열 안 적음). 거래대금·1h·4h·24h 상승률은 줄 공통 칸이 붙인다. ✅파동완성(0.786배+)만 표시.
+        if d.get("trophy"):
+            tags.append("🏆")     # 12-07 — ⭐2+ · 붕괴 위험 0~1 · 직전 하락 5파·복합 아님 · 1파 7%+ · 💧스윕
         if d.get("score") is not None:
             # ⭐ 크게 움직일 점수(12-07) — 1파+10%·OI+5%·4h+3%·1h장기선 상승·위 매물 적음·호가 얇음 중 몇 개
             parts = d.get("score_parts") or ()
@@ -385,6 +387,10 @@ def _band_tags(d: dict) -> list[str]:
                 # 💪 되돌림 동안 시장가 매수 비율이 1파 때보다 안 줄었다(11-30 · MARSCOIN·SWARMS)
                 diff = (d["taker_pb"] - d["taker_w1"]) * 100
                 head.append(f"💪매수유지(매수 {d['taker_pb'] * 100:.1f}% · 1파 대비 {diff:+.1f}%p)")
+        if d.get("trophy"):
+            # 🏆(12-07) — 🅱️B파 예상 & 💪SOS & (💧스윕 또는 🌱스프링)
+            why = ["SOS"] + (["스윕"] if d.get("sweep") else []) + (["스프링"] if d.get("spring") else [])
+            head.insert(0, f"🏆({'·'.join(why)})")
         tags[0:0] = head
         if d.get("done_1to1"):
             # ✅ 💥 1파가 직전 파동의 1:1 이상을 채운 자리(11-28 · GUN·TAG) — 진입이 아니라 완성 알림

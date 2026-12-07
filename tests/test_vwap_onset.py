@@ -801,10 +801,10 @@ def test_early_pullback_after_long_st_flip_with_positive_cvd(monkeypatch):
     d.update(turnover_24h=14e6, gain_24h=0.052)
     full = notify._event_line(ev[0], "u", "X", "crypto")
     assert full.endswith("<b>1.105</b> · 1h -0.3% · 4h +10% · 24h +5.2% · $14M")
-    # 🟢상승초입 칸이 아니라 따로 '🅱️ ABC B파 되돌림' 칸 · 🔥만 보기 머리도 그 이름
+    # 🟢상승초입 칸이 아니라 따로 '🌱 15분 돌파 되돌림' 칸 · 🔥만 보기 머리도 그 이름
     always = ("vwap_onset",)
     msg = notify.format_events(ev, [], {}, title=notify.fire_only_title(ev, always))
-    assert msg.startswith("🅱️ <b>ABC B파 되돌림</b> · ") and "\n🅱️ <b>ABC B파 되돌림</b>\n" in msg
+    assert msg.startswith("🌱 <b>15분 돌파 되돌림</b> · ") and "\n🌱 <b>15분 돌파 되돌림</b>\n" in msg
     assert "상승초입" not in msg
     assert vo.early_pullbacks(df.iloc[:992], None, "XUSDT", _ep()) == []        # 아직 23.6%까지 안 내려옴
     assert vo.early_pullbacks(_early_frame(n=1005), None, "XUSDT", _ep()) == []  # 지나간 건 안 낸다
@@ -882,3 +882,44 @@ def test_early_box_risk_parts(monkeypatch):
     assert vo.early_box_risk(d)["box_risk"] == 5
     assert vo.early_box_risk({})["box_risk"] == 0                 # 못 잰 항목은 안 맞은 것으로
     assert "range7d" not in vo.early_pullbacks(_early_frame(), None, "XUSDT", _ep())[0].detail   # 끄면 안 잰다
+
+
+def test_wave_class_elliott_rules():
+    assert vo._wave_class([(0, 10, "H"), (5, 8, "L")], -1) == "단일"
+    assert vo._wave_class([(0, 10, "H"), (3, 8, "L"), (5, 9, "H"), (8, 7, "L")], -1) == "ABC"     # B 50% · C가 A 아래
+    assert vo._wave_class([(0, 10, "H"), (3, 8, "L"), (5, 10.5, "H"), (8, 7, "L")], -1) == "기타"  # B가 100% 넘음
+    five = [(0, 10, "H"), (2, 9, "L"), (3, 9.5, "H"), (6, 7, "L"), (7, 7.8, "H"), (9, 6.5, "L")]
+    assert vo._wave_class(five, -1) == "5파"
+    overlap = [(0, 10, "H"), (2, 9, "L"), (3, 9.5, "H"), (6, 7, "L"), (7, 9.2, "H"), (9, 6.5, "L")]
+    assert vo._wave_class(overlap, -1) == "기타"                     # 4파가 1파 영역(9 위)으로
+    assert vo._wave_class([(i, 10 - i * (0.5 if i % 2 else -0.2), "x") for i in range(8)], -1) == "복합"
+
+
+def test_sweep_spring_and_trophy_dict():
+    lo = np.array([1.0, 1.02, 1.04, 1.06, 1.08, 1.10, 1.07, 1.11, 1.13, 1.15, 1.14, 1.06])
+    # 1파(0~9) 안 스윙 저점 1.07(6) — 되돌림(10~11)이 1.06으로 깼다
+    assert vo._sweep(lo, 0, 9, 11) and not vo._sweep(lo, 0, 9, 10)
+    lo2 = np.r_[np.full(300, 1.0), [0.985], np.full(5, 1.02)]
+    c2 = lo2 + 0.01
+    assert vo._spring(lo2, c2, 300)                                   # 박스 하단 1.0을 1.5% 깼다가 되찾음
+    lo3 = lo2.copy(); lo3[300] = 0.95
+    assert not vo._spring(lo3, c2, 300)                               # 3% 넘게 깨면 스프링 아님
+    d = {"score": 2, "crash_parts": ["짧은1파"], "prior_decline": "ABC", "wave1": 0.08, "sweep": True}
+    assert vo.early_trophy(d)
+    for k, v in (("score", 1), ("crash_parts", ["a", "b"]), ("prior_decline", "5파"), ("wave1", 0.06), ("sweep", False)):
+        assert not vo.early_trophy({**d, k: v})
+
+
+def test_pullback_trophy_only_drops_non_trophy(monkeypatch):
+    n = 300
+    idx = pd.date_range("2026-11-20", periods=n, freq="15min", tz="UTC")
+    c = np.full(n, 100.0); v = np.full(n, 1000.0)
+    c[290] = 106.0; v[290] = 20000.0
+    c[291:293] = [110.0, 110.0]; c[293:] = 105.0
+    df = pd.DataFrame({"Open": c, "High": c * 1.001, "Low": c * 0.999, "Close": c, "Volume": v}, index=idx)
+    monkeypatch.setattr(vo, "_state", lambda a, b, p: _fake_state(df, True))
+    ev = vo.pullbacks(df.iloc[:294], df, "XUSDT", _bp(burst_pullback=0.382, grace_bars=4))
+    assert len(ev) == 1 and ev[0].detail["trophy"] is False and ev[0].detail["sos"] is False
+    assert vo.pullbacks(df.iloc[:294], df, "XUSDT", _bp(burst_pullback=0.382, grace_bars=4, burst_trophy_only=True)) == []
+    d = dict(ev[0].detail, trophy=True, sos=True, sweep=True, spring=False)
+    assert "🏆(SOS·스윕)" in " · ".join(notify._band_tags(d))

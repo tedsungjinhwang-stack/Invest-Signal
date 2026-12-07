@@ -1178,6 +1178,19 @@ def _scan_wave_short(cfg: dict, frames15: dict, ticker: dict | None, log=print) 
     return out
 
 
+def _early_daily_ma20(sess, sym: str, source: str | None, d: dict) -> None:
+    """🌱 붕괴 위험 중 '일봉 20선 바로 아래(−7% 안)' — 일봉 25개(진행 중 봉 포함)를 받아 지금 종가로 잰다(12-07)."""
+    try:
+        dl = data_binance.klines(sess, sym, source, "1d", 25, True) if source else None
+        if dl is not None and len(dl) >= 15:
+            dist = float(dl["Close"].iloc[-1] / dl["Close"].tail(20).mean() - 1)
+            d["d_ma20d"] = dist
+            if dist >= -0.07:
+                d["crash_parts"] = list(d.get("crash_parts") or ()) + ["일봉20선"]
+    except Exception:                       # noqa: BLE001
+        pass
+
+
 def _early_score_inputs(sess, sym: str, source: str | None, d: dict) -> None:
     """🅱️ ⭐ 점수 재료 중 네트워크로 받는 둘(12-07) — 알림 나갈 종목만 받는다.
     oi_leg: 1파 시작 → 1파 고점 OI(USD 가치, 15m 스냅샷) 변화 · ask_thin: +2% 매도 잔량 ÷ (24h 대금 ÷ 24).
@@ -1264,9 +1277,11 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
         early_cvd=bool(s.get("early_cvd", True)),
         early_score=bool(s.get("early_score", False)),
         early_box_max=(None if s.get("early_box_max") is None else int(s["early_box_max"])),
+        burst_trophy_only=bool(s.get("burst_trophy_only", False)),
+        early_trophy_only=bool(s.get("early_trophy_only", False)),
     )
     events, ongoing, thin, falling = [], [], 0, 0
-    burst_n = early_n = early_box = 0
+    burst_n = early_n = early_box = early_cut = 0
     prem_sess = requests.Session()
     pull_floor = float(s.get("pullback_min_turnover_usd") or 0)
     early_floor = float(s.get("early_min_turnover_usd") or 0)
@@ -1350,15 +1365,22 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
                     if ev.detail["box_risk"] >= params.early_box_max:
                         early_box += 1          # 12-07 📦 박스 위험 3개+ 는 안 보낸다(요청)
                         continue
+                if params.early_trophy_only:
+                    _early_daily_ma20(prem_sess, sym, source, ev.detail)
+                    ev.detail["trophy"] = vwap_onset.early_trophy(ev.detail)
+                    if not ev.detail["trophy"]:
+                        early_cut += 1          # 12-07 🏆만 받기(요청)
+                        continue
                 events.append(ev)
                 early_n += 1
         if entry_on and not got:
             held = vwap_onset.tracking(df15, df4, sym, params)
             if held is not None and stamp(held):
                 ongoing.append(held)
-    if events or ongoing or thin or falling or early_box:
+    if events or ongoing or thin or falling or early_box or early_cut:
         log(f"[binance] 상승초입 {len(events) - burst_n - early_n}건 · 💥(폭증·되돌림·3파확정·1:1도달) {burst_n}건"
-            f" · 🅱️ABC B파 되돌림 {early_n}건" + (f"(📦박스 위험 {early_box}건 제외)" if early_box else "")
+            f" · 🌱15분 돌파 되돌림 {early_n}건" + (f"(📦박스 위험 {early_box}건 제외)" if early_box else "")
+            + (f"(🏆 아님 {early_cut}건 제외)" if early_cut else "")
             + f" · 추적 {len(ongoing)}건"
             + (f" · 거래대금 하한 미달 {thin}건 제외" if thin else "")
             + (f" · 24h 하락 {falling}건 제외" if falling else "")

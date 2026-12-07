@@ -127,6 +127,9 @@ class Params:
     early_score: bool = False           # ⭐N/6 크게 움직일 점수(12-07) — 줄 표시·정렬. 재료는 early_score() 참고
     # 📦 박스 위험(12-07) — early_box_risk() 5개 중 이만큼 이상이면 안 보낸다. None이면 안 본다.
     early_box_max: int | None = None
+    # 🏆 만 받기(12-07 요청) — ↩️💥되돌림: 🅱️B파 예상 & SOS & (스윕 또는 스프링) · 🌱: 네 조건 & 스윕. 나머지는 안 보낸다.
+    burst_trophy_only: bool = False
+    early_trophy_only: bool = False
 
 
 def _band_on_15m(df15: pd.DataFrame, df4h: pd.DataFrame, anchor: str,
@@ -728,6 +731,13 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                         d.update(_buy_hold(df15, w0i, ti, k, params.burst_hold_min))
                     if params.burst_score:
                         d.update(_pullback_score(df15, k, d, top, leg, params))
+                    # 🏆(12-07) — 🅱️B파 예상 & 💪SOS & (💧스윕 또는 🌱스프링). ↩️ 454건(30일): 127건(하루 ~4)
+                    # 롱(1파 시작 손절·고점+5% 익절·48h) +0.96%(앞 +1.5/뒤 +0.5) · 붕괴 31%(전체 44%)
+                    sw, sp, so = _sweep(lo, w0i, ti, k), _spring(lo, c, w0i), _sos(df15, w0i, ti)
+                    d.update(sweep=sw, spring=sp, sos=so,
+                             trophy=bool(d.get("wave_pos") == "B" and not d.get("done_1to1") and so and (sw or sp)))
+                    if params.burst_trophy_only and not d["trophy"]:
+                        break
                     out.append(SignalEvent(symbol=symbol, signal=NAME, bar_time=df15.index[k],
                                            price=float(c[k]), detail=d))
                 break
@@ -736,8 +746,119 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
     return out
 
 
+# ── 🏆 판정 재료(12-07) — 퍼프 522종 30일(10-28~12-05) 백테스트에서 그대로 옮긴 계산 ──────────────────────
+
+def _sweep(lo: np.ndarray, xi: int, ai: int, q: int) -> bool:
+    """💧 ICT 유동성 스윕 — 되돌림(1파 고점 뒤 ~ q)이 1파 안에서 생긴 스윙 저점(좌우 2봉 최저)을 깼다."""
+    pb_low = float(np.nanmin(lo[ai + 1:q + 1])) if q > ai else float(lo[q])
+    return any(pb_low < lo[i] for i in range(xi + 2, ai - 1) if lo[i] == np.nanmin(lo[i - 2:i + 3]))
+
+
+def _spring(lo: np.ndarray, c: np.ndarray, xi: int) -> bool:
+    """🌱 와이코프 스프링 — 1파 시작(xi)이 직전 3일(288봉) 박스 하단을 3% 안으로 깼다가 3봉 안에 종가로 되찾음."""
+    a0 = max(0, xi - 288)
+    if xi - 8 <= a0:
+        return False
+    rl = float(np.nanmin(lo[a0:xi - 8]))
+    return bool(rl * 0.97 <= lo[xi] < rl and np.nanmax(c[xi:xi + 3]) > rl)
+
+
+def _sos(df15: pd.DataFrame, xi: int, ai: int) -> bool:
+    """💪 와이코프 SOS — 1파 안에 폭 ≥ ATR14×2 · 거래대금 ≥ 96봉 평균×2 · 종가가 봉 위 25% 안인 장대양봉."""
+    hi, lo, c = (df15[k].to_numpy(float) for k in ("High", "Low", "Close"))
+    v = (df15["QuoteVolume"] if "QuoteVolume" in df15 else df15["Volume"] * df15["Close"]).to_numpy(float)
+    rng = hi - lo
+    atr = pd.Series(rng).rolling(14).mean().to_numpy()
+    va = pd.Series(v).rolling(96).mean().to_numpy()
+    for i in range(xi, ai + 1):
+        r = rng[i]
+        if r > 0 and r >= 2 * atr[i] and v[i] >= 2 * va[i] and (c[i] - lo[i]) >= 0.75 * r:
+            return True
+    return False
+
+
+def _zigzag(hi: np.ndarray, lo: np.ndarray, th: float, start: str) -> list:
+    """퍼센트 지그재그 — 'H'(고점)에서 시작하면 하락 파동. [(i, price, 'H'|'L')] (마지막 극값 포함)."""
+    mode = "down" if start == "H" else "up"
+    pts = [(0, hi[0], "H")] if start == "H" else [(0, lo[0], "L")]
+    ei, ep = (0, lo[0]) if start == "H" else (0, hi[0])
+    for i in range(1, len(hi)):
+        if mode == "down":
+            if lo[i] < ep:
+                ei, ep = i, lo[i]
+            elif hi[i] >= ep * (1 + th):
+                pts.append((ei, ep, "L")); mode = "up"; ei, ep = i, hi[i]
+        else:
+            if hi[i] > ep:
+                ei, ep = i, hi[i]
+            elif lo[i] <= ep * (1 - th):
+                pts.append((ei, ep, "H")); mode = "down"; ei, ep = i, lo[i]
+    pts.append((ei, ep, "L" if mode == "down" else "H"))
+    return pts
+
+
+def _wave_class(pts: list, s: int) -> str:
+    """엘리어트 분류 — 단일 · ABC(B 23.6~100%, C가 A 극값 넘음) · 5파(2파<100% · 3파 최단 아님 · 4파 1파 영역
+    안 겹침 · 5파 새 극값) · 기타 · 복합(다리 4개+). s=−1 하락, +1 상승."""
+    p = [x[1] for x in pts]
+    segs = len(p) - 1
+    if segs <= 1:
+        return "단일"
+    if segs == 3:
+        a, b = p[1] - p[0], p[2] - p[1]
+        return "ABC" if (s * a > 0 and s * (p[3] - p[2]) > 0 and 0.236 <= -b / a < 1.0
+                         and s * (p[3] - p[1]) > 0) else "기타"
+    if segs == 5:
+        w1, w2, w3, w5 = p[1] - p[0], p[2] - p[1], p[3] - p[2], p[5] - p[4]
+        ok = (-w2 / w1 < 1.0 and abs(w3) >= min(abs(w1), abs(w5))
+              and s * (p[4] - p[1]) > 0 and s * (p[5] - p[3]) > 0)
+        return "5파" if ok else "기타"
+    return "기타" if segs in (2, 4) else "복합"
+
+
+def _prior_decline(hi: np.ndarray, lo: np.ndarray, w0i: int) -> str:
+    """1파 직전 하락(7일 고점 → 1파 시작)을 엘리어트로 — 반등이 하락폭의 23.6% 이상이어야 한 다리."""
+    a = max(0, w0i - 672)
+    h0i = a + int(np.nanargmax(hi[a:w0i + 1]))
+    if w0i - h0i < 8 or not hi[h0i] > lo[w0i]:
+        return "짧음"
+    dec = hi[h0i] / lo[w0i] - 1
+    z = _zigzag(hi[h0i:w0i + 1], lo[h0i:w0i + 1], max(0.02, 0.236 * dec / (1 + 0.236 * dec)), "H")
+    if z[-1][2] != "L":
+        z = z[:-1]
+    return _wave_class(z, -1)
+
+
+def _crash_parts(df15: pd.DataFrame, w0i: int, ti: int, k: int) -> list:
+    """🌱 붕괴 위험 중 15m로 재는 넷 — 알림 봉 거래대금 2.4배+ · 1봉 만에 되돌림 · 1파 5h(20봉) 이하 · 1파 전 7일 안
+    +12% 펌핑. (일봉 20선 −7% 안은 일봉이 필요해 스캐너가 붙인다)"""
+    c = df15["Close"].to_numpy(float)
+    v = (df15["QuoteVolume"] if "QuoteVolume" in df15 else df15["Volume"] * df15["Close"]).to_numpy(float)
+    parts = []
+    base = np.nanmean(v[max(0, k - 96):k]) if k > 0 else np.nan
+    if base > 0 and v[k] / base >= 2.4:
+        parts.append("거래량폭발봉")
+    if k - ti <= 1:
+        parts.append("급락되돌림")
+    if ti - w0i <= 20:
+        parts.append("짧은1파")
+    s7 = max(96, w0i - 672)
+    rr = [c[i] / c[i - 96] - 1 for i in range(s7, w0i, 8)]
+    if rr and max(rr) >= 0.12:
+        parts.append("7일내펌핑")
+    return parts
+
+
+def early_trophy(d: dict) -> bool:
+    """🌱 🏆 — ⭐2+ · 붕괴 위험 0~1 · 직전 하락 5파·복합 아님 · 1파 7%+ · 💧스윕.
+    🌱 1,518건(30일 · 박스 위험 3+ 뺀 뒤): 55건(하루 ~1.8) 롱(1파 시작 손절·고점+5% 익절·48h) +1.10%(앞 +1.4/뒤 +0.8) ·
+    붕괴 15%(전체 46%)."""
+    return bool((d.get("score") or 0) >= 2 and len(d.get("crash_parts") or ()) <= 1
+                and d.get("prior_decline") not in ("5파", "복합") and (d.get("wave1") or 0) >= 0.07 and d.get("sweep"))
+
+
 EARLY_STAGE = "🌱돌파되돌림"
-EARLY_LABEL = "ABC B파 되돌림"      # 12-07 요청 — 🟢상승초입 칸이 아니라 따로 '🅱️ ABC B파 되돌림' 칸
+EARLY_LABEL = "15분 돌파 되돌림"    # 12-07 요청 — 🟢상승초입 칸이 아니라 따로 칸('ABC B파 되돌림'에서 이름 변경 — ↩️ B파 표시와 헷갈림)
 
 
 def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
@@ -799,6 +920,9 @@ def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                       "w0_time": df15.index[w0i].isoformat(), "top_time": df15.index[ti].isoformat()}
                 if params.early_score:
                     dd.update(h1_up=bool(_st1h_up(df15)[k]), overhead=_overhead(df15, k))
+                if params.early_trophy_only:
+                    dd.update(sweep=_sweep(lo, w0i, ti, k), prior_decline=_prior_decline(hi, lo, w0i),
+                              crash_parts=_crash_parts(df15, w0i, ti, k))
                 if params.early_box_max is not None:
                     # 📦 박스 위험 재료 — 1파 시작 전 7일(672봉) 범위 · 1파 고점이 그 고점 대비 어디 · 1파 동안 CVD 비율
                     p0 = max(0, w0i - 672)
