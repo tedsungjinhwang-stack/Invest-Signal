@@ -136,6 +136,9 @@ class Params:
     burst_trophy_ob4: float | None = None
     # ↩️ 🏆 추세 조건(12-07 · 두 달 검증) — 1파 고점이 W0 전 7일 고점을 넘었거나 지금가가 일봉 20선 위. 붕괴 22→10%
     burst_trophy_trend: bool = False
+    # 12-07(요청) — 위 추세 조건에서 7일 고점 돌파를 필수로(일봉 20선은 🌟 표시만). 두 달 159→53건(하루 ~0.8) ·
+    # 붕괴 11% · +6.87%(10월 +5.6 · 기존 +8.8) · 20선 위만(돌파 없음)은 +0.98%(기존 −1.1)라 뺐다
+    burst_trophy_brk_only: bool = False
     # 🛣️ 길 비어있음 — 75일(4h 450봉) 매물 중 지금가 +20~50% 구간 비율이 이만큼 이하면 표시
     burst_road_mid: float = 0.15
     # 🚀 만 받기(12-07 요청) — 🌱 15분 돌파 되돌림: ⭐3+ & 매물대(박스 짧음·바로 위 얇음) & 붕괴방지. early_rocket() 참고
@@ -763,7 +766,9 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                             p0 = max(0, w0i - 672)
                             d["brk7d"] = bool(w0i - p0 > 0 and top > np.nanmax(hi[p0:w0i]))
                             d["d_ma20"] = _daily_ma20_dist(df4h, df15.index[k], float(c[k]))
-                            trophy = trophy and (d["brk7d"] or (d["d_ma20"] is not None and d["d_ma20"] > 0))
+                            above = d["d_ma20"] is not None and d["d_ma20"] > 0
+                            trophy = trophy and (d["brk7d"] if params.burst_trophy_brk_only else (d["brk7d"] or above))
+                            d["star20"] = bool(trophy and d["brk7d"] and above)   # 🌟 돌파 & 20선 위 — 31건 +9.09%
                         # 참고 표시(거르지 않음) — 🛣️ 위 +20~50% 매물 얇음 · ⚓ 되돌림이 1파 매물 중심까지(두 달 검증에선 효과 약함)
                         d["road"] = bool(trophy and d["mid75"] is not None and d["mid75"] <= params.burst_road_mid)
                         d["leg_poc_tap"] = bool(trophy and _leg_poc_tap(df15, w0i, ti, k))

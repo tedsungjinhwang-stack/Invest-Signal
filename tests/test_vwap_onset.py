@@ -1113,3 +1113,29 @@ def test_daily_ma20_dist_and_trophy_trend_gate(monkeypatch):
     ma["v"] = 0.04
     d = vo.pullbacks(df2.iloc[:294], df2, "XUSDT", p)[0].detail
     assert d["trophy"] and "일봉20선 +4.0%" in " · ".join(notify._band_tags(d))
+
+
+def test_trophy_breakout_required_and_star(monkeypatch):
+    n = 300
+    idx = pd.date_range("2026-11-20", periods=n, freq="15min", tz="UTC")
+    c = np.full(n, 100.0); v = np.full(n, 1000.0)
+    c[290] = 106.0; v[290] = 20000.0
+    c[291:293] = [110.0, 110.0]; c[293:] = 105.0
+    df = pd.DataFrame({"Open": c, "High": c * 1.001, "Low": c * 0.999, "Close": c, "Volume": v}, index=idx)
+    monkeypatch.setattr(vo, "_state", lambda a, b, p: _fake_state(df, True))
+    for k in ("_sweep", "_sos"):
+        monkeypatch.setattr(vo, k, lambda *a: True)
+    monkeypatch.setattr(vo, "_bear_ob_above", lambda *a: None)
+    ma = {"v": 0.04}
+    monkeypatch.setattr(vo, "_daily_ma20_dist", lambda *a: ma["v"])
+    p = _bp(burst_pullback=0.382, grace_bars=4, burst_trophy_ob4=0.05, burst_trophy_trend=True, burst_trophy_brk_only=True)
+    d = vo.pullbacks(df.iloc[:294], df, "XUSDT", p)[0].detail
+    assert d["trophy"] and d["brk7d"] and d["star20"]                    # 돌파 & 20선 위 → 🌟
+    tags = " · ".join(notify._band_tags(d))
+    assert "🏆(SOS·스윕·7일고점 돌파·위 4h OB 없음) · 🌟일봉20선 위(+4.0%)" in tags
+    ma["v"] = -0.05
+    d = vo.pullbacks(df.iloc[:294], df, "XUSDT", p)[0].detail
+    assert d["trophy"] and not d["star20"]                             # 돌파만 → 🏆 · 🌟 없음
+    df2 = df.copy(); df2.iloc[100, df2.columns.get_loc("High")] = 200.0  # 7일 안 더 높은 고점 = 돌파 아님
+    ma["v"] = 0.04
+    assert not vo.pullbacks(df2.iloc[:294], df2, "XUSDT", p)[0].detail["trophy"]   # 20선 위여도 돌파 없으면 🏆 아님

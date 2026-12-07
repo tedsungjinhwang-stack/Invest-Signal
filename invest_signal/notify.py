@@ -423,14 +423,17 @@ def _band_tags(d: dict) -> list[str]:
             # 🏆(12-07) — 🅱️B파 예상 & 💪SOS & (💧스윕 또는 🌱스프링)
             why = ["SOS"] + (["스윕"] if d.get("sweep") else []) + (["스프링"] if d.get("spring") else [])
             if d.get("brk7d"):
-                why.append("7일고점 돌파")                            # 12-07 — 추세 조건(둘 중 하나)
-            if d.get("d_ma20") is not None and d["d_ma20"] > 0:
+                why.append("7일고점 돌파")                            # 12-07 — 추세 조건(필수)
+            if d.get("d_ma20") is not None and d["d_ma20"] > 0 and not d.get("star20"):
                 why.append(f"일봉20선 {_pct(d['d_ma20'])}")
             if "ob4_above" in d:
                 # 12-07 — 위 +5% 안 4h 하락 OB 없음(조건). 그 위 가장 가까운 것까지 거리
                 why.append("위 4h OB " + (_pct(d["ob4_above"]) if d["ob4_above"] is not None else "없음"))
             head.insert(0, f"🏆({'·'.join(why)})")
             extra = []
+            if d.get("star20"):
+                # 🌟(12-07) — 7일 고점 돌파 & 일봉 20선 위: 두 달 31건 · 48h 최고 중앙 +21.5% · +9.09%(10월 +8.1 · 기존 +10.1)
+                extra.append(f"🌟일봉20선 위({_pct(d['d_ma20'])})")
             if d.get("road"):
                 # 🛣️(12-07) — 위 +20~50% 구간 매물이 얇다(75일 매물 중 15% 이하) — 가장 강한 자리
                 extra.append(f"🛣️길 비어있음(+20~50% 매물 {d['mid75'] * 100:.0f}%)")

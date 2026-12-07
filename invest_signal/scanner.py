@@ -1282,6 +1282,7 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
         burst_road_mid=float(s.get("burst_road_mid", 0.15)),
         burst_trophy_ob4=(float(s["burst_trophy_ob4"]) if s.get("burst_trophy_ob4") is not None else None),
         burst_trophy_trend=bool(s.get("burst_trophy_trend", False)),
+        burst_trophy_brk_only=bool(s.get("burst_trophy_brk_only", False)),
         early_rocket_only=bool(s.get("early_rocket_only", False)),
         early_trophy_only=bool(s.get("early_trophy_only", False)),
     )
