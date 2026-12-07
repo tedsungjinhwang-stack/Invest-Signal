@@ -19,7 +19,7 @@ import requests
 
 from . import config as cfg_mod
 from . import data_binance, data_community, data_etf, data_qp, indicators, notify
-from .signals import (SignalEvent, choch_warn, daily_dip, fire2, leader_break, spike_bar, vwap_onset,
+from .signals import (SignalEvent, choch_warn, daily_dip, fire2, leader_break, spike_bar, vwap_onset, wave_short,
                       wave3_onset,
                       whale_exit)
 from . import sent_log
@@ -1145,6 +1145,39 @@ def _spike_params(cfg: dict) -> "spike_bar.Params":
     )
 
 
+def _scan_wave_short(cfg: dict, frames15: dict, ticker: dict | None, log=print) -> list:
+    """📉 파동끝 숏(12-07) — C파 시작→첫 고점 뒤 0.382 근처 되돌림 · 다시 올라 역피보 1.13에 닿은 봉(하락 다이버)."""
+    s = (cfg.get("signal") or {}).get("wave_short") or {}
+    if not s.get("enabled", False) or not frames15:
+        return []
+    p = wave_short.Params(
+        min_wave=float(s.get("min_wave", 0.2)),
+        retr_min=float(s.get("retr_min", 0.33)),
+        retr_max=float(s.get("retr_max", 0.45)),
+        need_div=bool(s.get("need_div", True)),
+        grace_bars=int(s.get("grace_bars", 4)),
+        min_turnover_usd=float(s.get("min_turnover_usd", 1_500_000)),
+    )
+    out, thin = [], 0
+    for sym, df in frames15.items():
+        for ev in wave_short.detect(df, sym, p):
+            stat = (ticker or {}).get(sym) or {}
+            turn = stat.get("quote_volume")
+            if turn is not None and turn < p.min_turnover_usd:
+                thin += 1
+                continue
+            if turn is not None:
+                ev.detail["turnover_24h"] = turn
+            if stat.get("change_pct") is not None:
+                ev.detail["gain_24h"] = stat["change_pct"]
+            out.append(ev)
+    if out or thin:
+        log(f"[binance] 📉 파동끝 숏 {len(out)}건" + (f" · 거래대금 하한 미달 {thin}건 제외" if thin else "")
+            + f" (파동 +{p.min_wave:.0%}↑ · 되돌림 {p.retr_min:g}~{p.retr_max:g} · 역피보 1.13 · "
+            + ("하락 다이버" if p.need_div else "다이버 안 봄") + ")")
+    return out
+
+
 def _early_score_inputs(sess, sym: str, source: str | None, d: dict) -> None:
     """🅱️ ⭐ 점수 재료 중 네트워크로 받는 둘(12-07) — 알림 나갈 종목만 받는다.
     oi_leg: 1파 시작 → 1파 고점 OI(USD 가치, 15m 스냅샷) 변화 · ask_thin: +2% 매도 잔량 ÷ (24h 대금 ÷ 24).
@@ -1493,6 +1526,7 @@ def scan_crypto(cfg: dict, detectors, log=print, intrabar: bool = False,
             s, source, symbols, cfg, state, log, frames, ticker,
             intrabar=intrabar, frames15=frames15)
         leader_events = (spike_events + vo_events + leader_events
+                         + _scan_wave_short(cfg, frames15, ticker, log)
                          + _scan_wave3(cfg, source, symbols, ticker, workers, log)
                          + _scan_daily_dip(cfg, source, state, spike_events, ticker, workers, log))
         leader_ongoing = spike_ongoing + vo_ongoing + leader_ongoing
@@ -1915,7 +1949,7 @@ def _collapse(events: list) -> list:
     return list(best.values())
 
 
-ONSET_ONLY_KEEP = {"vwap_onset", "fire2"}
+ONSET_ONLY_KEEP = {"vwap_onset", "fire2", "wave_short"}
 
 
 def _onset_only_cfg(cfg: dict) -> dict:

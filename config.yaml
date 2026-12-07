@@ -19,7 +19,7 @@ notify:
   leader_only_triggers: ["1h단기선돌파", "1h단기선터치"]   # 12-01 ⚡는 이 둘만
   # 🔥 없이도 항상 싣는 칸 — 시그널 이름 또는 `시그널:stage`(그 변형만)
   # (10-01 급등봉 · 10-02 세력 이탈 · 10-04 파동의 일봉 단기·장기 추세선)
-  always_show: [big_bar, spike_bar, daily_dip, vwap_onset, whale_exit, "wave_setup:일봉ABC", "wave_setup:일봉장기선돌파",
+  always_show: [big_bar, spike_bar, daily_dip, vwap_onset, wave_short, whale_exit, "wave_setup:일봉ABC", "wave_setup:일봉장기선돌파",
                 "leader_break:1h단기선돌파", "leader_break:1h단기선터치"]   # 12-01 ⚡ 둘만 · 🔻CHoCH 끔
   # 추적 줄(↳)을 안 싣는 칸 — 시그널 이름 또는 `시그널:stage`. 추적 자체(상태)는 그대로라
   # 🚀 🧱·🎯 같은 • 알림은 계속 난다. 10-11: 상승초입 ↳는 160줄 넘게 나가서 추적을 하루로 줄임(track10.days_by),
@@ -114,6 +114,19 @@ signal:
     # 급등 뒤 10일 추적에도 ⚡와 같은 사건을 본다(10-17~) — 정의는 signal.leader_break와 같다.
     # 1h·4h는 추적 중인 급등봉 종목만 따로 받는다(캔들 캐시로 새 봉만).
     extra_triggers: ["🎯눌림목타점2", "🎯눌림목타점3", "🎯눌림목타점4", "🧱1h장기선터치", "💔1h장기선이탈"]
+
+  # 📉 파동끝 숏(12-07 요청 · AVAAI) — C파 시작(스윙 저점)→첫 고점(H1) +20%+ 뒤 그 파동의 0.33~0.45 되돌림,
+  #   다시 H1을 넘어 역피보(S→H1) 1.13에 닿은 15m봉 · RSI(14) H1 때보다 낮음(하락 다이버). 줄에 1.13·1.272·1.618 자리.
+  #   퍼프 522종 30일: 159건(하루 ~5) 1.13 숏·+5% 손절·−10% 익절 기대값 +2.1%(앞 +2.6/뒤 +1.7) · 승 48%.
+  #   다이버 없으면 ~0% · 되돌림 0.33 미만은 마이너스. retr_max 0.786이면 하루 ~8건 · +2.7%. 1.618까지 뚫는 것도 ~49%.
+  wave_short:
+    enabled: true
+    min_wave: 0.2
+    retr_min: 0.33
+    retr_max: 0.45
+    need_div: true
+    grace_bars: 4
+    min_turnover_usd: 1500000
 
   vwap_onset:               # 상승초입 (15m + 4h): 역배열 또는 정배열 · 월 VWAP 상단밴드 근처 · 24h 플러스
     # **짧은 눈금 배열이 선 종목이 월 상단밴드에 올라와 닿은 자리를 잡는다.**

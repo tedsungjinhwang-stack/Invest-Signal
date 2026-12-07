@@ -37,12 +37,12 @@ def chart_url(symbol: str, kind: str, market: str = "US") -> str:
     return f"https://www.tradingview.com/symbols/{symbol}/"
 
 
-SIGNAL_EMOJI = {"하따봉": "🧨", "급등봉": "🚀", "일봉 눌림": "📅", "상승초입": "🟢", "ABC B파 되돌림": "🅱️", "3파초입": "3️⃣", "3파확정": "3️⃣", "눌림목": "🔵", "펌핑초기": "🌱",
+SIGNAL_EMOJI = {"하따봉": "🧨", "급등봉": "🚀", "일봉 눌림": "📅", "상승초입": "🟢", "ABC B파 되돌림": "🅱️", "파동끝 숏": "📉", "3파초입": "3️⃣", "3파확정": "3️⃣", "눌림목": "🔵", "펌핑초기": "🌱",
                 "파동": "🌊", "크립토 모멘텀 눌림목/이탈": "⚡", "세력 이탈": "🚨",
                 "하락 CHoCH": "🔻", "하락전환": "🔻"}
 # 🚀급등봉이 맨 위다 — 방금 터진 봉이라 시의성이 제일 짧다. 나머지는
 # 자리(셋업)라 한두 시간 늦게 읽어도 뜻이 안 변하지만 이건 변한다.
-SIGNAL_ORDER = ["하따봉", "급등봉", "일봉 눌림", "상승초입", "ABC B파 되돌림", "3파초입", "3파확정", "눌림목", "펌핑초기", "파동",
+SIGNAL_ORDER = ["하따봉", "급등봉", "일봉 눌림", "상승초입", "ABC B파 되돌림", "파동끝 숏", "3파초입", "3파확정", "눌림목", "펌핑초기", "파동",
                 "크립토 모멘텀 눌림목/이탈", "세력 이탈", "하락 CHoCH", "하락전환"]
 PULLBACK_STAGES = ("타점", "대기")   # 그 외 stage는 시그널별로 따로 표기한다
 DISPLAY_GROUP = {"MSS": "눌림목", "풀백": "눌림목"}   # MSS는 눌림목 칸에 태그로 표시
@@ -172,6 +172,7 @@ ALWAYS_TITLES = {"big_bar": "🧨 <b>하따봉</b>", "spike_bar": "🚀 <b>급�
                  "daily_dip": "📅 <b>일봉 눌림</b>", "vwap_onset": "🟢 <b>상승초입</b>",
                  # 🌱 장기선 돌파 초입 되돌림(12-07) — vwap_onset이 항상 싣는 칸이면 같이 실리고, 머리만 따로
                  "vwap_onset:🌱돌파되돌림": "🅱️ <b>ABC B파 되돌림</b>",
+                 "wave_short": "📉 <b>파동끝 숏</b>",      # 12-07
                  "wave3_onset": "3️⃣ <b>3파 초입</b>",
                  "wave3_confirm": "3️⃣ <b>3파 확정</b>",
                  "whale_exit": "🚨 <b>세력 이탈</b>",
@@ -670,6 +671,13 @@ def _event_line(e, url: str, name: str, kind: str) -> str:
         tags.append(ft)
     if e.signal == "vwap_onset":
         tags += _band_tags(d)
+    if e.signal == "wave_short":
+        # 📉 파동끝 숏(12-07) — 파동(C파 시작→첫 고점) · 첫 되돌림 비율 · 역피보 자리 · RSI 다이버
+        tags.append(f"파동 {_pct(d['wave'])} · 되돌림 {d['retrace']:.3f}")
+        lv = d.get("levels") or {}
+        tags.append(" · ".join(f"{k} {_fmt_price(v)}" for k, v in lv.items()))
+        if d.get("rsi_top") is not None:
+            tags.append(f"RSI {d['rsi_top']:.0f}→{d['rsi_now']:.0f}" + (" 하락다이버" if d.get("div") else ""))
     if e.signal == "choch_warn":
         # 🔻 하락 CHoCH — 익절·청산 경고. 언제(5m 봉, 차트처럼 봉 시작 시각) · 어느
         # 저점을 깼는지 · 직전 스윙 고점에서 얼마나 내려왔는지 · 큰 흐름(4h 960선) 위 거리.
@@ -810,7 +818,11 @@ def _event_line(e, url: str, name: str, kind: str) -> str:
         if d.get("stage") in PULLBACK_STAGES:
             # 눌림목 — 타점(밴드 터치)과 대기(밴드 위)를 한눈에 구분
             tags.append("🎯타점" if d["stage"] == "타점" else "대기")
-        if e.signal in ("spike_bar", "vwap_onset"):
+        if e.signal == "wave_short":
+            day = _daily_gain(d)
+            if day is not None:
+                tags.append(f"24h {_pct(day)}")
+        if e.signal in ("spike_bar", "vwap_onset", "wave_short"):
             tv = _turnover_tag(d)
             if tv:
                 tags.append(tv)
