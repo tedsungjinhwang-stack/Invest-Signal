@@ -1278,6 +1278,8 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
         early_score=bool(s.get("early_score", False)),
         early_box_max=(None if s.get("early_box_max") is None else int(s["early_box_max"])),
         burst_trophy_only=bool(s.get("burst_trophy_only", False)),
+        burst_trophy_poc30=(float(s["burst_trophy_poc30"]) if s.get("burst_trophy_poc30") is not None else None),
+        burst_road_mid=float(s.get("burst_road_mid", 0.15)),
         early_trophy_only=bool(s.get("early_trophy_only", False)),
     )
     events, ongoing, thin, falling = [], [], 0, 0

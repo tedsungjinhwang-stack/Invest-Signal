@@ -923,3 +923,57 @@ def test_pullback_trophy_only_drops_non_trophy(monkeypatch):
     assert vo.pullbacks(df.iloc[:294], df, "XUSDT", _bp(burst_pullback=0.382, grace_bars=4, burst_trophy_only=True)) == []
     d = dict(ev[0].detail, trophy=True, sos=True, sweep=True, spring=False)
     assert "🏆(SOS·스윕)" in " · ".join(notify._band_tags(d))
+
+
+def test_burst_supply_poc30_and_road():
+    n = 500
+    idx = pd.date_range("2026-08-01", periods=n, freq="4h", tz="UTC")
+    c = np.full(n, 1.0); qv = np.full(n, 1000.0)
+    c[:200] = 1.35; qv[:200] = 50.0          # 오래된(75일 안) 매물 +35% 자리 — 얇게
+    c[200:] = 1.0                            # 최근 30일 매물 중심 = 1.0
+    df4 = pd.DataFrame({"High": c * 1.005, "Low": c * 0.995, "QuoteVolume": qv}, index=idx)
+    at = idx[-1] + pd.Timedelta(minutes=15)
+    r = vo._burst_supply(df4, at, 1.0)
+    assert abs(r["poc30"]) < 0.01                                   # 30일 매물 중심 = 지금가
+    assert 0 < r["mid75"] < 0.15                                    # +20~50% 매물 얇음 → 🛣️
+    df4.loc[idx[50:200], "QuoteVolume"] = 5000.0                    # 그 자리 매물 두꺼움
+    assert vo._burst_supply(df4, at, 1.0)["mid75"] > 0.15
+    assert vo._burst_supply(df4, at, 0.8)["poc30"] > 0.2            # 지금가가 매물 중심 아래
+    assert vo._burst_supply(df4.iloc[:100], at, 1.0) == {"poc30": None, "mid75": None}   # 4h 부족
+    assert vo._burst_supply(None, at, 1.0)["poc30"] is None
+
+
+def test_pullback_trophy_poc30_gate_and_tags(monkeypatch):
+    n = 300
+    idx = pd.date_range("2026-11-20", periods=n, freq="15min", tz="UTC")
+    c = np.full(n, 100.0); v = np.full(n, 1000.0)
+    c[290] = 106.0; v[290] = 20000.0
+    c[291:293] = [110.0, 110.0]; c[293:] = 105.0
+    df = pd.DataFrame({"Open": c, "High": c * 1.001, "Low": c * 0.999, "Close": c, "Volume": v}, index=idx)
+    monkeypatch.setattr(vo, "_state", lambda a, b, p: _fake_state(df, True))
+    for k in ("_sweep", "_sos"):
+        monkeypatch.setattr(vo, k, lambda *a: True)
+    calls = []
+    def sup(df4, at, px):
+        calls.append(at)
+        return dict(supply)
+    monkeypatch.setattr(vo, "_burst_supply", sup)
+    p = _bp(burst_pullback=0.382, grace_bars=4)
+    supply = {"poc30": 0.02, "mid75": 0.10}
+    ev = vo.pullbacks(df.iloc[:294], df, "XUSDT", p)
+    assert ev[0].detail["trophy"] is True and not calls                  # 끄면(None) 안 잰다
+    p2 = _bp(burst_pullback=0.382, grace_bars=4, burst_trophy_poc30=0.05)
+    d = vo.pullbacks(df.iloc[:294], df, "XUSDT", p2)[0].detail
+    assert d["trophy"] and d["road"] and d["poc30"] == 0.02
+    tags = " · ".join(notify._band_tags(d))
+    assert "🏆(SOS·스윕·30일 매물중심 +2.0%)" in tags and "🛣️길 비어있음(+20~50% 매물 10%)" in tags
+    supply = {"poc30": 0.02, "mid75": 0.30}
+    d = vo.pullbacks(df.iloc[:294], df, "XUSDT", p2)[0].detail
+    assert d["trophy"] and not d["road"]
+    supply = {"poc30": 0.12, "mid75": 0.10}                             # 매물 중심이 +12% 위 → 🏆 아님
+    d = vo.pullbacks(df.iloc[:294], df, "XUSDT", p2)[0].detail
+    assert not d["trophy"] and not d["road"]
+    assert vo.pullbacks(df.iloc[:294], df, "XUSDT", _bp(burst_pullback=0.382, grace_bars=4, burst_trophy_poc30=0.05,
+                                                        burst_trophy_only=True)) == []
+    supply = {"poc30": None, "mid75": None}                             # 못 재면 🏆 아님
+    assert not vo.pullbacks(df.iloc[:294], df, "XUSDT", p2)[0].detail["trophy"]

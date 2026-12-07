@@ -390,7 +390,12 @@ def _band_tags(d: dict) -> list[str]:
         if d.get("trophy"):
             # 🏆(12-07) — 🅱️B파 예상 & 💪SOS & (💧스윕 또는 🌱스프링)
             why = ["SOS"] + (["스윕"] if d.get("sweep") else []) + (["스프링"] if d.get("spring") else [])
+            if d.get("poc30") is not None:
+                why.append(f"30일 매물중심 {_pct(d['poc30'])}")      # 12-07 — 30일 매물 중심이 지금가 +5% 안(되찾음)
             head.insert(0, f"🏆({'·'.join(why)})")
+            if d.get("road"):
+                # 🛣️(12-07) — 위 +20~50% 구간 매물이 얇다(75일 매물 중 15% 이하) — 가장 강한 자리
+                head.insert(1, f"🛣️길 비어있음(+20~50% 매물 {d['mid75'] * 100:.0f}%)")
         tags[0:0] = head
         if d.get("done_1to1"):
             # ✅ 💥 1파가 직전 파동의 1:1 이상을 채운 자리(11-28 · GUN·TAG) — 진입이 아니라 완성 알림
