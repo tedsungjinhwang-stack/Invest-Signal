@@ -386,6 +386,12 @@ def _band_tags(d: dict) -> list[str]:
             tg = _target_tag(d, far=True)
             if tg:
                 tags.append(tg)
+        if (d.get("rocket") or d.get("wall")) and d.get("cvd_usd") is not None and d["cvd_usd"] <= 0:
+            # ⚠️(12-08) — 1파 시작부터 시장가 매도 우위. CVD 조건을 빼며 표시로 남김(두 달: 붕괴 27% · +3.3%로 약함)
+            v = float(d["cvd_usd"])
+            tags.append(f"⚠️매도우위(CVD −${abs(v) / 1e6:.1f}M)" if abs(v) >= 1e6 else f"⚠️매도우위(CVD −${abs(v) / 1e3:.0f}K)")
+        if d.get("align_soft") and (d.get("rocket") or d.get("wall")):
+            tags.append("↗️120선이 240선 막 돌파")
         if d.get("wall"):
             # 🧱(12-07 · 제타) — 🚀 조건 중 위 매물만 두꺼움. 뚫으면 크게 가지만 38일 35건 중 7일 손절 먼저 81% · 평균 −8.4%
             tags.append(f"🧱매물벽(위 +20% 매물 {d['up30'] * 100:.0f}% · 뚫으면 크게 · 백테스트 손절 81%)")

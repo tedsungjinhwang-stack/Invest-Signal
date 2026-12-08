@@ -1163,3 +1163,11 @@ def test_align_masks_soft_cross():
     assert (b0 == bear).all() and not s0.any()     # 끄면 예전 그대로
     _, s2 = vo._align_masks([m120, m240, np.full(n, 0.9)], 4, 0.03)
     assert not s2.any()                            # 240<480이 깨지면 아님
+
+
+def test_cvd_negative_and_soft_align_tags():
+    d = {"stage": vo.EARLY_STAGE, "rocket": True, "box_h": 20.0, "up30": 0.12, "cvd_usd": -53_000.0, "align_soft": True}
+    tags = " · ".join(notify._band_tags(d))
+    assert "⚠️매도우위(CVD −$53K)" in tags and "↗️120선이 240선 막 돌파" in tags
+    tags = " · ".join(notify._band_tags({**d, "cvd_usd": 12_000.0, "align_soft": False}))
+    assert "⚠️" not in tags and "↗️" not in tags
