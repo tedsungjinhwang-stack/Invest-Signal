@@ -1171,3 +1171,11 @@ def test_cvd_negative_and_soft_align_tags():
     assert "⚠️매도우위(CVD −$53K)" in tags and "↗️120선이 240선 막 돌파" in tags
     tags = " · ".join(notify._band_tags({**d, "cvd_usd": 12_000.0, "align_soft": False}))
     assert "⚠️" not in tags and "↗️" not in tags
+
+
+def test_zones_broken_allowed_with_warning():
+    d = {"score": 3, "box_h": 20.0, "up30": 0.2, "poc7_low": 0.12, "zones_broken": True}
+    assert not vo.early_rocket(d) and vo.early_rocket(d, allow_broken=True)
+    assert vo.early_wall({**d, "score": 4, "up30": 0.6}, allow_broken=True)
+    tags = " · ".join(notify._band_tags({"stage": vo.EARLY_STAGE, "rocket": True, "box_h": 20.0, "up30": 0.2, "zones_broken": True}))
+    assert "⚠️OB·FVG 다 뚫림(붕괴 위험 큼)" in tags

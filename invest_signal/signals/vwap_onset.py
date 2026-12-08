@@ -152,6 +152,9 @@ class Params:
     # 🧱 매물벽(12-07 요청 · 제타) — 🚀 조건 중 '바로 위 매물 얇음'만 못 맞춘 ⭐4+도 🧱 표시로 보낸다(거르지 않음).
     # 38일 35건(하루 ~0.9) · 48h 붕괴 63% · 7일 손절 먼저 81% · 평균 −8.4% · 7일 +50% 8% — 뚫으면 크게(제타 +141%)
     early_wall: bool = False
+    # 12-08(요청 · BB) — 되돌림이 1파 OB·FVG를 다 뚫어도 🚀·🧱에서 빼지 않고 ⚠️ 표시만. 두 달 12건(하루 ~0.2) ·
+    # 48h 붕괴 58% · 7일 손절 먼저 67% · −5.2%(10월 +3.7 · 이후 −8.2) — 약한 자리
+    early_zones_warn: bool = False
 
 
 def _band_on_15m(df15: pd.DataFrame, df4h: pd.DataFrame, anchor: str,
@@ -992,7 +995,7 @@ def _zones_all_broken(df15: pd.DataFrame, w0i: int, ti: int, k: int) -> bool:
 ROCKET_MIN_SCORE, ROCKET_BOX_H, ROCKET_UP30, ROCKET_POC7 = 3, 36.0, 0.25, 0.09
 
 
-def early_wall(d: dict) -> bool:
+def early_wall(d: dict, allow_broken: bool = False) -> bool:
     """🌱 🧱 매물벽(12-07 요청) — ⭐4+ · 박스 짧음 · 7일 매물중심 ±9% 밖 · OB·FVG 다 뚫림 아님인데 바로 위(+20% 안)
     30일 매물이 25% 넘게 깔린 자리. 🚀에선 빠지지만 표시를 달아 보낸다(뚫으면 크게 · 대부분은 막힌다)."""
     box, up, poc7 = d.get("box_h"), d.get("up30"), d.get("poc7_low")
@@ -1000,10 +1003,10 @@ def early_wall(d: dict) -> bool:
                 and box is not None and box <= ROCKET_BOX_H
                 and up is not None and up > ROCKET_UP30
                 and not (poc7 is not None and abs(poc7) <= ROCKET_POC7)
-                and not d.get("zones_broken"))
+                and (allow_broken or not d.get("zones_broken")))
 
 
-def early_rocket(d: dict) -> bool:
+def early_rocket(d: dict, allow_broken: bool = False) -> bool:
     """🌱 🚀(12-07 요청) — ⭐3+ & 매물대(1파 전 박스 36h 이하 · 30일 매물 중 바로 위 +20% 안 25% 이하) &
     붕괴방지(7일 매물 중심이 되돌림 저점 ±9% 밖 · 1파 OB·FVG 다 뚫림 아님).
     🌱 1,518건(38일): 133건(하루 ~3.5) · 붕괴 25%(전체 46%) · C파 0.618 71% · 1:1 48% · 1.272 32% ·
@@ -1013,7 +1016,7 @@ def early_rocket(d: dict) -> bool:
                 and box is not None and box <= ROCKET_BOX_H
                 and up is not None and up <= ROCKET_UP30
                 and not (poc7 is not None and abs(poc7) <= ROCKET_POC7)
-                and not d.get("zones_broken"))
+                and (allow_broken or not d.get("zones_broken")))
 
 
 def _zigzag(hi: np.ndarray, lo: np.ndarray, th: float, start: str) -> list:

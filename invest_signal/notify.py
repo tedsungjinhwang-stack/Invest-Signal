@@ -390,6 +390,9 @@ def _band_tags(d: dict) -> list[str]:
             # ⚠️(12-08) — 1파 시작부터 시장가 매도 우위. CVD 조건을 빼며 표시로 남김(두 달: 붕괴 27% · +3.3%로 약함)
             v = float(d["cvd_usd"])
             tags.append(f"⚠️매도우위(CVD −${abs(v) / 1e6:.1f}M)" if abs(v) >= 1e6 else f"⚠️매도우위(CVD −${abs(v) / 1e3:.0f}K)")
+        if d.get("zones_broken") and (d.get("rocket") or d.get("wall")):
+            # ⚠️(12-08 · BB) — 되돌림이 1파 OB·FVG를 종가로 다 뚫음. 두 달 12건: 48h 붕괴 58% · −5.2%
+            tags.append("⚠️OB·FVG 다 뚫림(붕괴 위험 큼)")
         if d.get("align_soft") and (d.get("rocket") or d.get("wall")):
             tags.append("↗️120선이 240선 막 돌파")
         if d.get("wall"):
