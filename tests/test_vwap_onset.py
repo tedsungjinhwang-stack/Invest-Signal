@@ -1146,8 +1146,10 @@ def test_early_wall_and_tag():
     assert vo.early_wall(d) and not vo.early_rocket(d)
     for k, v in (("score", 3), ("up30", 0.2), ("box_h", 40.0), ("poc7_low", 0.05), ("zones_broken", True)):
         assert not vo.early_wall({**d, k: v})
+    assert vo.early_wall({**d, "score": 3, "up30": 0.35})          # ⭐3은 위 매물 40%까지(12-08 · 에덴)
+    assert not vo.early_wall({**d, "score": 2, "up30": 0.35})
     tags = " · ".join(notify._band_tags({"stage": vo.EARLY_STAGE, "wall": True, "up30": 0.66, "score": 4}))
-    assert "🧱매물벽(위 +20% 매물 66% · 뚫으면 크게 · 백테스트 손절 81%)" in tags and "🚀" not in tags
+    assert "🧱매물벽(위 +20% 매물 66% · 뚫으면 크게 · 손절 많음)" in tags and "🚀" not in tags
 
 
 def test_align_masks_soft_cross():

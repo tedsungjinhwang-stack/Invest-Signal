@@ -993,13 +993,16 @@ def _zones_all_broken(df15: pd.DataFrame, w0i: int, ti: int, k: int) -> bool:
 # ROCKET_POC7 0.03 → 0.09(12-07 요청 · 두 달 검증): 되돌림 저점이 7일 매물 중심에서 9%+ 떨어진 것만 —
 # 🚀 86→64건 · 7일 손절 먼저 34→27%(10월 29→17 · 기존 36→30) · 롱(먼 목표·7일) +5.98→+6.44%(15일씩 4구간 모두 +)
 ROCKET_MIN_SCORE, ROCKET_BOX_H, ROCKET_UP30, ROCKET_POC7 = 3, 36.0, 0.25, 0.09
+WALL_UP30_STAR3 = 0.40     # 🧱 ⭐3은 위 매물 40%까지만(12-08 · 38일 ⭐3 & 25~40% 17건 +1.45% · 40%+ 27건 −2.30%)
 
 
 def early_wall(d: dict, allow_broken: bool = False) -> bool:
-    """🌱 🧱 매물벽(12-07 요청) — ⭐4+ · 박스 짧음 · 7일 매물중심 ±9% 밖 · OB·FVG 다 뚫림 아님인데 바로 위(+20% 안)
-    30일 매물이 25% 넘게 깔린 자리. 🚀에선 빠지지만 표시를 달아 보낸다(뚫으면 크게 · 대부분은 막힌다)."""
+    """🌱 🧱 매물벽(12-07 요청) — 박스 짧음 · 7일 매물중심 ±9% 밖 · OB·FVG 다 뚫림 아님인데 바로 위(+20% 안) 30일 매물이
+    25% 넘게 깔린 자리 중 ⭐4+(위 매물 얼마든) 또는 ⭐3 & 위 매물 40% 이하(12-08 · 에덴). 🚀에선 빠지지만 표시를 달아 보낸다
+    (뚫으면 크게 · 대부분은 막힌다). 38일: 57건(하루 ~1.5) · 48h 붕괴 49% · 7일 손절 먼저 64% · 평균 −4.5%."""
     box, up, poc7 = d.get("box_h"), d.get("up30"), d.get("poc7_low")
-    return bool((d.get("score") or 0) >= ROCKET_MIN_SCORE + 1
+    sc = d.get("score") or 0
+    return bool((sc >= ROCKET_MIN_SCORE + 1 or (sc >= ROCKET_MIN_SCORE and up is not None and up <= WALL_UP30_STAR3))
                 and box is not None and box <= ROCKET_BOX_H
                 and up is not None and up > ROCKET_UP30
                 and not (poc7 is not None and abs(poc7) <= ROCKET_POC7)
@@ -1246,7 +1249,7 @@ def _overhead(df15: pd.DataFrame, k: int, bars: int = 672, up: float = 0.2, bins
 # ⭐ 🅱️ 크게 움직일 점수(12-07) — 🅱️ 1,755건(퍼프 30일): 0점 48h +20% 0.7% · 3점 7.1% · 4점+ 14.4% · 5~6점 19~22%
 # (앞/뒤 기간 같은 방향). 높을수록 −7% 먼저도 41%→49~53%로 같이 는다 — 방향이 아니라 '크게 움직일' 점수.
 EARLY_SCORE_PARTS = (("1파", "wave1", lambda v: v >= 0.10),          # 1파 +10%+
-                     ("OI", "oi_leg", lambda v: v >= 0.05),          # 1파 동안 OI(USD) +5%+
+                     ("OI", "oi_leg", lambda v: v >= 0.04),          # 1파 동안 OI(USD) +4%+(12-08 5→4% · 에덴 · 38일: 🚀 +1건)
                      ("4h", "ret_4h", lambda v: v >= 0.03),          # 알림 봉 4h +3%+
                      ("1h장기", "h1_up", lambda v: bool(v)),          # 1h 장기 수트 상승
                      ("매물", "overhead", lambda v: v <= 0.5),        # 위 +20% 매물이 7일 거래대금의 50% 이하
