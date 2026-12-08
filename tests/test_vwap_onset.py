@@ -1181,3 +1181,31 @@ def test_zones_broken_allowed_with_warning():
     assert vo.early_wall({**d, "score": 4, "up30": 0.6}, allow_broken=True)
     tags = " · ".join(notify._band_tags({"stage": vo.EARLY_STAGE, "rocket": True, "box_h": 20.0, "up30": 0.2, "zones_broken": True}))
     assert "⚠️OB·FVG 다 뚫림(붕괴 위험 큼)" in tags
+
+
+def test_burst_warn_sends_non_trophy_with_marks(monkeypatch):
+    n = 300
+    idx = pd.date_range("2026-11-20", periods=n, freq="15min", tz="UTC")
+    c = np.full(n, 100.0); v = np.full(n, 1000.0)
+    c[290] = 106.0; v[290] = 20000.0
+    c[291:293] = [110.0, 110.0]; c[293:] = 105.0
+    df = pd.DataFrame({"Open": c, "High": c * 1.001, "Low": c * 0.999, "Close": c, "Volume": v}, index=idx)
+    df.iloc[100, df.columns.get_loc("High")] = 200.0                    # 7일 안 더 높은 고점 = 돌파 아님
+    monkeypatch.setattr(vo, "_state", lambda a, b, p: _fake_state(df, True))
+    monkeypatch.setattr(vo, "_sos", lambda *a: True)
+    monkeypatch.setattr(vo, "_sweep", lambda *a: False)
+    monkeypatch.setattr(vo, "_spring", lambda *a: False)
+    ob = {"v": None}
+    monkeypatch.setattr(vo, "_bear_ob_above", lambda *a: ob["v"])
+    monkeypatch.setattr(vo, "_daily_ma20_dist", lambda *a: -0.05)
+    p = _bp(burst_pullback=0.382, grace_bars=4, burst_trophy_ob4=0.05, burst_trophy_trend=True,
+            burst_trophy_brk_only=True, burst_trophy_only=True)
+    assert vo.pullbacks(df.iloc[:294], df, "XUSDT", p) == []                       # 끄면 예전처럼 안 보냄
+    pw = _bp(burst_pullback=0.382, grace_bars=4, burst_trophy_ob4=0.05, burst_trophy_trend=True,
+             burst_trophy_brk_only=True, burst_trophy_only=True, burst_warn=True)
+    d = vo.pullbacks(df.iloc[:294], df, "XUSDT", pw)[0].detail
+    assert not d["trophy"] and d["warn_parts"] == ["스윕·스프링 없음", "7일고점 못 넘음"]
+    tags = " · ".join(notify._band_tags(d))
+    assert tags.startswith("⚠️🏆 아님(스윕·스프링 없음 · 7일고점 못 넘음)(SOS·위 4h OB 없음)") and "🎯목표" in tags
+    ob["v"] = 0.03                                                                 # 위 4h OB +3% → 그래도 안 보냄
+    assert vo.pullbacks(df.iloc[:294], df, "XUSDT", pw) == []

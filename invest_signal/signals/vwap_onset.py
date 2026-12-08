@@ -145,6 +145,9 @@ class Params:
     # 12-07(요청) — 위 추세 조건에서 7일 고점 돌파를 필수로(일봉 20선은 🌟 표시만). 두 달 159→53건(하루 ~0.8) ·
     # 붕괴 11% · +6.87%(10월 +5.6 · 기존 +8.8) · 20선 위만(돌파 없음)은 +0.98%(기존 −1.1)라 뺐다
     burst_trophy_brk_only: bool = False
+    # 12-08(요청 · 에덴) — 🏆 조건 중 '스윕·스프링'·'7일 고점 돌파'를 못 맞춘 ↩️(B파·SOS·위 4h OB 없음은 맞춤)도
+    # ⚠️ 표시를 달아 보낸다. 두 달(24h $8M+): 하루 ~4.5건 · 평균 −0.4% — 약한 자리
+    burst_warn: bool = False
     # 🛣️ 길 비어있음 — 75일(4h 450봉) 매물 중 지금가 +20~50% 구간 비율이 이만큼 이하면 표시
     burst_road_mid: float = 0.15
     # 🚀 만 받기(12-07 요청) — 🌱 15분 돌파 되돌림: ⭐3+ & 매물대(박스 짧음·바로 위 얇음) & 붕괴방지. early_rocket() 참고
@@ -759,19 +762,22 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                     # 🏆(12-07) — 🅱️B파 예상 & 💪SOS & (💧스윕 또는 🌱스프링). ↩️ 454건(30일): 127건(하루 ~4)
                     # 롱(1파 시작 손절·고점+5% 익절·48h) +0.96%(앞 +1.5/뒤 +0.5) · 붕괴 31%(전체 44%)
                     sw, sp, so = _sweep(lo, w0i, ti, k), _spring(lo, c, w0i), _sos(df15, w0i, ti)
-                    trophy = bool(d.get("wave_pos") == "B" and not d.get("done_1to1") and so and (sw or sp))
-                    if trophy and (params.burst_trophy_poc30 is not None or params.burst_trophy_ob4 is not None):
+                    base = bool(d.get("wave_pos") == "B" and not d.get("done_1to1") and so)
+                    trophy = bool(base and (sw or sp))
+                    ob_block = False
+                    if base and (params.burst_trophy_poc30 is not None or params.burst_trophy_ob4 is not None):
                         d.update(_burst_supply(df4h, df15.index[k], float(c[k])), alert_price=float(c[k]),
                                  ob4_above=_bear_ob_above(df4h, df15.index[k], float(c[k])))
                         d.update(_barrier(d, d["ob4_above"], float(c[k])))
                         if params.burst_trophy_poc30 is not None:
                             # 12-07 — 30일 매물 중심 회복만(38일 +0.87→+4.26%) — 단 10월(처음 보는 기간)엔 +1.75→+0.30%로 안 맞음
-                            trophy = d["poc30"] is not None and d["poc30"] <= params.burst_trophy_poc30
+                            trophy = trophy and d["poc30"] is not None and d["poc30"] <= params.burst_trophy_poc30
                         if params.burst_trophy_ob4 is not None:
                             # 12-07 두 달(10-01~12-04) — 위 +5% 안 4h 하락 OB 없음: 220→159건(하루 ~2.4) · 붕괴 26→19% ·
                             # +1.33→+2.26%(13일씩 5구간 모두 +) · 있으면 붕괴 38% · −1.08%(5구간 모두 −)
                             ob = d["ob4_above"]
-                            trophy = trophy and not (ob is not None and ob <= params.burst_trophy_ob4)
+                            ob_block = ob is not None and ob <= params.burst_trophy_ob4
+                            trophy = trophy and not ob_block
                         if params.burst_trophy_trend:
                             # 12-07 두 달(10-01~12-04) — 1파가 7일 고점 돌파 또는 일봉 20선 위: 🏆 159→81건(하루 ~1.2) ·
                             # 붕괴 22→10%(10월 14→7 · 기존 28→14) · +2.26→+4.83%(13일씩 5구간 모두 +) · 빠지는 쪽 붕괴 35% · −0.4%
@@ -785,7 +791,15 @@ def pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                         d["road"] = bool(trophy and d["mid75"] is not None and d["mid75"] <= params.burst_road_mid)
                         d["leg_poc_tap"] = bool(trophy and _leg_poc_tap(df15, w0i, ti, k))
                     d.update(sweep=sw, spring=sp, sos=so, trophy=trophy)
-                    if params.burst_trophy_only and not d["trophy"]:
+                    # ⚠️(12-08 · 에덴) — 🏆 못 됐지만 B파·SOS·위 4h OB 없음은 맞춘 것: 빠진 조건을 적어 보낸다
+                    warn = []
+                    if params.burst_warn and base and not trophy and not ob_block:
+                        if not (sw or sp):
+                            warn.append("스윕·스프링 없음")
+                        if params.burst_trophy_trend and not d.get("brk7d"):
+                            warn.append("7일고점 못 넘음")
+                    d["warn_parts"] = warn or None
+                    if params.burst_trophy_only and not (d["trophy"] or d["warn_parts"]):
                         break
                     out.append(SignalEvent(symbol=symbol, signal=NAME, bar_time=df15.index[k],
                                            price=float(c[k]), detail=d))

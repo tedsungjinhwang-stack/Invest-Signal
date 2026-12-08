@@ -1286,6 +1286,7 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
         burst_trophy_ob4=(float(s["burst_trophy_ob4"]) if s.get("burst_trophy_ob4") is not None else None),
         burst_trophy_trend=bool(s.get("burst_trophy_trend", False)),
         burst_trophy_brk_only=bool(s.get("burst_trophy_brk_only", False)),
+        burst_warn=bool(s.get("burst_warn", False)),
         early_rocket_only=bool(s.get("early_rocket_only", False)),
         early_wall=bool(s.get("early_wall", False)),
         early_zones_warn=bool(s.get("early_zones_warn", False)),
@@ -1295,6 +1296,7 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
     burst_n = early_n = early_box = early_cut = 0
     prem_sess = requests.Session()
     pull_floor = float(s.get("pullback_min_turnover_usd") or 0)
+    warn_floor = float(s.get("pullback_warn_min_turnover_usd") or 0)   # 12-08 ⚠️ ↩️(🏆 아님)은 따로
     early_floor = float(s.get("early_min_turnover_usd") or 0)
     early_min_score = int(s.get("early_min_score") or 0)
 
@@ -1308,7 +1310,8 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
                               vwap_onset.CONFIRM_STAGE, vwap_onset.REACH_STAGE)
                  else params.min_turnover_usd)
         if stage == vwap_onset.PULLBACK_STAGE:
-            floor = max(floor, pull_floor)      # 12-06 — ↩️되돌림만 24h $8M+(요청), 3파 확정·1:1 도달은 그대로
+            floor = max(floor, warn_floor if ev.detail.get("warn_parts") and not ev.detail.get("trophy")
+                        else pull_floor)        # 12-06 — ↩️되돌림만 24h $8M+(요청) · 12-08 ⚠️는 $2M+
         if stage == vwap_onset.EARLY_STAGE:
             floor = early_floor                 # 12-06 — 🌱 돌파 초입 되돌림은 💥와 무관, 하한 따로
         if turn is not None and turn < floor:

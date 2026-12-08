@@ -434,8 +434,8 @@ def _band_tags(d: dict) -> list[str]:
                 # 💪 되돌림 동안 시장가 매수 비율이 1파 때보다 안 줄었다(11-30 · MARSCOIN·SWARMS)
                 diff = (d["taker_pb"] - d["taker_w1"]) * 100
                 head.append(f"💪매수유지(매수 {d['taker_pb'] * 100:.1f}% · 1파 대비 {diff:+.1f}%p)")
-        if d.get("trophy"):
-            # 🏆(12-07) — 🅱️B파 예상 & 💪SOS & (💧스윕 또는 🌱스프링)
+        if d.get("trophy") or d.get("warn_parts"):
+            # 🏆(12-07) — 🅱️B파 예상 & 💪SOS & (💧스윕 또는 🌱스프링) · ⚠️(12-08) 🏆 못 됨 — 빠진 조건 표시
             why = ["SOS"] + (["스윕"] if d.get("sweep") else []) + (["스프링"] if d.get("spring") else [])
             if d.get("brk7d"):
                 why.append("7일고점 돌파")                            # 12-07 — 추세 조건(필수)
@@ -444,7 +444,8 @@ def _band_tags(d: dict) -> list[str]:
             if "ob4_above" in d:
                 # 12-07 — 위 +5% 안 4h 하락 OB 없음(조건). 그 위 가장 가까운 것까지 거리
                 why.append("위 4h OB " + (_pct(d["ob4_above"]) if d["ob4_above"] is not None else "없음"))
-            head.insert(0, f"🏆({'·'.join(why)})")
+            head.insert(0, f"🏆({'·'.join(why)})" if d.get("trophy")
+                        else f"⚠️🏆 아님({' · '.join(d['warn_parts'])})({'·'.join(why)})")
             extra = []
             if d.get("star20"):
                 # 🌟(12-07) — 7일 고점 돌파 & 일봉 20선 위: 두 달 31건 · 48h 최고 중앙 +21.5% · +9.09%(10월 +8.1 · 기존 +10.1)
