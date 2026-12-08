@@ -386,6 +386,12 @@ def _band_tags(d: dict) -> list[str]:
             tg = _target_tag(d, far=True)
             if tg:
                 tags.append(tg)
+        if d.get("wall"):
+            # 🧱(12-07 · 제타) — 🚀 조건 중 위 매물만 두꺼움. 뚫으면 크게 가지만 38일 35건 중 7일 손절 먼저 81% · 평균 −8.4%
+            tags.append(f"🧱매물벽(위 +20% 매물 {d['up30'] * 100:.0f}% · 뚫으면 크게 · 백테스트 손절 81%)")
+            tg = _target_tag(d, far=True)
+            if tg:
+                tags.append(tg)
         if d.get("score") is not None:
             # ⭐ 크게 움직일 점수(12-07) — 1파+10%·OI+5%·4h+3%·1h장기선 상승·위 매물 적음·호가 얇음 중 몇 개
             parts = d.get("score_parts") or ()

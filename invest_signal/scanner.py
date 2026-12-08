@@ -1284,6 +1284,7 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
         burst_trophy_trend=bool(s.get("burst_trophy_trend", False)),
         burst_trophy_brk_only=bool(s.get("burst_trophy_brk_only", False)),
         early_rocket_only=bool(s.get("early_rocket_only", False)),
+        early_wall=bool(s.get("early_wall", False)),
         early_trophy_only=bool(s.get("early_trophy_only", False)),
     )
     events, ongoing, thin, falling = [], [], 0, 0
@@ -1379,7 +1380,10 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
                         continue
                 if params.early_rocket_only:
                     ev.detail["rocket"] = vwap_onset.early_rocket(ev.detail)
-                    if not ev.detail["rocket"]:
+                    # 🧱 매물벽(12-07) — 위 매물만 두꺼운 ⭐4+는 표시 달고 보낸다
+                    ev.detail["wall"] = bool(params.early_wall and not ev.detail["rocket"]
+                                             and vwap_onset.early_wall(ev.detail))
+                    if not (ev.detail["rocket"] or ev.detail["wall"]):
                         early_cut += 1          # 12-07 🚀만 받기(요청) — ⭐3+ · 매물대 · 붕괴방지
                         continue
                 events.append(ev)

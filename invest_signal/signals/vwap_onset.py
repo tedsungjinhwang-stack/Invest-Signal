@@ -143,6 +143,9 @@ class Params:
     burst_road_mid: float = 0.15
     # 🚀 만 받기(12-07 요청) — 🌱 15분 돌파 되돌림: ⭐3+ & 매물대(박스 짧음·바로 위 얇음) & 붕괴방지. early_rocket() 참고
     early_rocket_only: bool = False
+    # 🧱 매물벽(12-07 요청 · 제타) — 🚀 조건 중 '바로 위 매물 얇음'만 못 맞춘 ⭐4+도 🧱 표시로 보낸다(거르지 않음).
+    # 38일 35건(하루 ~0.9) · 48h 붕괴 63% · 7일 손절 먼저 81% · 평균 −8.4% · 7일 +50% 8% — 뚫으면 크게(제타 +141%)
+    early_wall: bool = False
 
 
 def _band_on_15m(df15: pd.DataFrame, df4h: pd.DataFrame, anchor: str,
@@ -981,6 +984,17 @@ def _zones_all_broken(df15: pd.DataFrame, w0i: int, ti: int, k: int) -> bool:
 # ROCKET_POC7 0.03 → 0.09(12-07 요청 · 두 달 검증): 되돌림 저점이 7일 매물 중심에서 9%+ 떨어진 것만 —
 # 🚀 86→64건 · 7일 손절 먼저 34→27%(10월 29→17 · 기존 36→30) · 롱(먼 목표·7일) +5.98→+6.44%(15일씩 4구간 모두 +)
 ROCKET_MIN_SCORE, ROCKET_BOX_H, ROCKET_UP30, ROCKET_POC7 = 3, 36.0, 0.25, 0.09
+
+
+def early_wall(d: dict) -> bool:
+    """🌱 🧱 매물벽(12-07 요청) — ⭐4+ · 박스 짧음 · 7일 매물중심 ±9% 밖 · OB·FVG 다 뚫림 아님인데 바로 위(+20% 안)
+    30일 매물이 25% 넘게 깔린 자리. 🚀에선 빠지지만 표시를 달아 보낸다(뚫으면 크게 · 대부분은 막힌다)."""
+    box, up, poc7 = d.get("box_h"), d.get("up30"), d.get("poc7_low")
+    return bool((d.get("score") or 0) >= ROCKET_MIN_SCORE + 1
+                and box is not None and box <= ROCKET_BOX_H
+                and up is not None and up > ROCKET_UP30
+                and not (poc7 is not None and abs(poc7) <= ROCKET_POC7)
+                and not d.get("zones_broken"))
 
 
 def early_rocket(d: dict) -> bool:

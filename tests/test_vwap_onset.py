@@ -1139,3 +1139,12 @@ def test_trophy_breakout_required_and_star(monkeypatch):
     df2 = df.copy(); df2.iloc[100, df2.columns.get_loc("High")] = 200.0  # 7일 안 더 높은 고점 = 돌파 아님
     ma["v"] = 0.04
     assert not vo.pullbacks(df2.iloc[:294], df2, "XUSDT", p)[0].detail["trophy"]   # 20선 위여도 돌파 없으면 🏆 아님
+
+
+def test_early_wall_and_tag():
+    d = {"score": 4, "box_h": 20.0, "up30": 0.66, "poc7_low": 0.12, "zones_broken": False}
+    assert vo.early_wall(d) and not vo.early_rocket(d)
+    for k, v in (("score", 3), ("up30", 0.2), ("box_h", 40.0), ("poc7_low", 0.05), ("zones_broken", True)):
+        assert not vo.early_wall({**d, k: v})
+    tags = " · ".join(notify._band_tags({"stage": vo.EARLY_STAGE, "wall": True, "up30": 0.66, "score": 4}))
+    assert "🧱매물벽(위 +20% 매물 66% · 뚫으면 크게 · 백테스트 손절 81%)" in tags and "🚀" not in tags
