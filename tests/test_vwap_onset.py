@@ -1148,3 +1148,18 @@ def test_early_wall_and_tag():
         assert not vo.early_wall({**d, k: v})
     tags = " · ".join(notify._band_tags({"stage": vo.EARLY_STAGE, "wall": True, "up30": 0.66, "score": 4}))
     assert "🧱매물벽(위 +20% 매물 66% · 뚫으면 크게 · 백테스트 손절 81%)" in tags and "🚀" not in tags
+
+
+def test_align_masks_soft_cross():
+    n = 10
+    m120 = np.array([1.00, 1.00, 1.00, 1.01, 1.02, 1.05, 1.00, 1.00, 1.00, 1.00])
+    m240 = np.full(n, 1.0) + np.r_[[0.01] * 3, [0.0] * 7]
+    m480 = np.full(n, 1.2)
+    bear, soft = vo._align_masks([m120, m240, m480], 4, 0.03)
+    assert bear[:3].all() and not bear[3:6].any()
+    assert soft[3] and soft[4]                     # 120이 240 위로 +1·+2% — 최근 4봉 안 역배열
+    assert not soft[5]                             # +5%는 막 넘은 게 아니다
+    b0, s0 = vo._align_masks([m120, m240, m480], 0, 0.03)
+    assert (b0 == bear).all() and not s0.any()     # 끄면 예전 그대로
+    _, s2 = vo._align_masks([m120, m240, np.full(n, 0.9)], 4, 0.03)
+    assert not s2.any()                            # 240<480이 깨지면 아님

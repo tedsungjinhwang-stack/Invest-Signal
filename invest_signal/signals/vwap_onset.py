@@ -123,6 +123,12 @@ class Params:
     early_bars: int = 96
     early_leg_min: float = 0.05
     early_align: tuple = (120, 240, 480)
+    # 12-08(요청 · BB) — 역배열이던 게 맨 앞 선(120)만 다음 선(240) 위로 막 올라간 경우도 인정: 최근 이만큼 봉 안에
+    # 완전 역배열이었고, 나머지(240<480)는 그대로이며, 120이 240보다 early_align_cross_max 이하로만 위. 0이면 안 본다.
+    early_align_grace: int = 0
+    early_align_cross_max: float = 0.03
+    # 12-08(요청 · BB) — 1파 시작부터 누적 CVD 하한(1파~지금 거래대금 대비 비율). None이면 '> 0'(예전 그대로)
+    early_cvd_min_ratio: float | None = None
     early_cvd: bool = True
     early_score: bool = False           # ⭐N/6 크게 움직일 점수(12-07) — 줄 표시·정렬. 재료는 early_score() 참고
     # 📦 박스 위험(12-07) — early_box_risk() 5개 중 이만큼 이상이면 안 보낸다. None이면 안 본다.
@@ -1094,6 +1100,26 @@ EARLY_STAGE = "🌱돌파되돌림"
 EARLY_LABEL = "15분 돌파 되돌림"    # 12-07 요청 — 🟢상승초입 칸이 아니라 따로 칸('ABC B파 되돌림'에서 이름 변경 — ↩️ B파 표시와 헷갈림)
 
 
+def _align_masks(mas: list, grace: int, cross_max: float) -> tuple:
+    """(역배열, 막 풀린 역배열) — 역배열: mas[0] < mas[1] < … (NaN이면 False).
+    막 풀린 역배열(12-08 · BB): 최근 grace봉 안에 역배열이었고, 맨 앞 선만 다음 선 위로 cross_max 이하로 올라섰으며
+    나머지 순서(mas[1] < mas[2] < …)는 그대로. grace 0이면 없음."""
+    n = len(mas[0])
+    bear = np.ones(n, dtype=bool)
+    for a, b in zip(mas, mas[1:]):
+        bear &= a < b                            # NaN이면 False — 못 재는 봉은 안 낸다
+    soft = np.zeros(n, dtype=bool)
+    if grace and len(mas) >= 2:
+        rest = np.ones(n, dtype=bool)
+        for a, b in zip(mas[1:], mas[2:]):
+            rest &= a < b
+        recent = pd.Series(bear.astype(float)).rolling(int(grace) + 1, min_periods=1).max().to_numpy() > 0
+        with np.errstate(invalid="ignore", divide="ignore"):
+            gap = mas[0] / mas[1] - 1
+        soft = ~bear & recent & rest & (gap >= 0) & (gap <= cross_max)
+    return bear, soft
+
+
 def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                     params: Params = Params()) -> list[SignalEvent]:
     """🌱 15m 장기선 돌파 초입 되돌림(12-06 · 1000XEC) — 15m early_align(120<240<480) 역배열인 채로 장기 수트
@@ -1113,9 +1139,7 @@ def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
     d = supertrend_full(df15, p, m)["dir"].to_numpy()
     hi, lo, c = (df15[k].to_numpy(float) for k in ("High", "Low", "Close"))
     mas = [df15["Close"].rolling(int(w)).mean().to_numpy() for w in params.early_align]
-    bear = np.ones(n, dtype=bool)
-    for a, b in zip(mas, mas[1:]):
-        bear &= a < b                            # NaN이면 False — 못 재는 봉은 안 낸다
+    bear, soft = _align_masks(mas, params.early_align_grace, params.early_align_cross_max)
     if has_cvd:
         qv = df15["QuoteVolume"].to_numpy(float)
         cum = np.nancumsum(2 * df15["TakerBuyQuote"].to_numpy(float) - qv)
@@ -1137,11 +1161,15 @@ def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
             leg = top - w0
             if leg / w0 >= params.early_leg_min and lo[k] <= top - params.early_pullback * leg:
                 inpb = True
-            if not inpb or not bear[k]:
+            if not inpb or not (bear[k] or soft[k]):
                 continue
             cvd = float(cum[k] - (cum[w0i - 1] if w0i > 0 else 0.0)) if has_cvd else None
-            if params.early_cvd and not cvd > 0:
-                continue
+            if params.early_cvd:
+                if params.early_cvd_min_ratio is None:
+                    if not cvd > 0:
+                        continue
+                elif not cvd / max(float(np.nansum(qv[w0i:k + 1])), 1e-9) >= params.early_cvd_min_ratio:
+                    continue
             if k >= last:
                 dd = {"label": EARLY_LABEL, "interval": INTERVAL, "stage": EARLY_STAGE,
                       "flip_time": df15.index[f].isoformat(), "wave_start": w0, "wave_top": top,
@@ -1150,7 +1178,8 @@ def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                       # 12-07 — 줄에는 이름·거래대금·1h·4h·24h 상승률만(요청). 24h는 티커 값이 있으면 그쪽
                       "ret_1h": float(c[k] / c[k - 4] - 1), "ret_4h": float(c[k] / c[k - 16] - 1),
                       "ret_24h": float(c[k] / c[k - 96] - 1),
-                      "w0_time": df15.index[w0i].isoformat(), "top_time": df15.index[ti].isoformat()}
+                      "w0_time": df15.index[w0i].isoformat(), "top_time": df15.index[ti].isoformat(),
+                      "align_soft": bool(soft[k])}
                 if params.early_score:
                     dd.update(h1_up=bool(_st1h_up(df15)[k]), overhead=_overhead(df15, k))
                 if params.early_trophy_only:
