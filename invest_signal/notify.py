@@ -755,7 +755,7 @@ def _event_line(e, url: str, name: str, kind: str) -> str:
         if d.get("rsi_top") is not None:
             tags.append(f"RSI {d['rsi_top']:.0f}→{d['rsi_now']:.0f}" + (" 하락다이버" if d.get("div") else ""))
     if e.signal == "box_breakout":
-        # 📦 15분 박스권 돌파(12-11) — 박스(길이·폭) · 돌파 봉(박스 상단 대비 · 거래량) · 손절(박스 상단 −1%) · 목표(박스 높이 ×2)
+        # 📦 15분 박스권 돌파(12-11) — 박스(길이·폭) · 돌파 봉(박스 상단 대비 · 거래량) · 눌림 진입(박스 상단) · 손절(박스 중간) · 목표(상단+박스 높이 ×2)
         if d.get("star"):
             tags.append("⭐고가 마감·30일 고점 " + _pct(d["below_30d"]))
         if d.get("qcross"):
@@ -763,8 +763,20 @@ def _event_line(e, url: str, name: str, kind: str) -> str:
             tags.append(f"🔷분기VWAP {_fmt_price(d['qvwap'])} 돌파")
         tags.append(f"박스 {d['box_hours']:.0f}h · 폭 {d['box_width'] * 100:.1f}% · 상단 {_fmt_price(d['box_high'])} 대비 {_pct(d['breakout'])}")
         tags.append(f"거래량 {d['vol_mult']:.0f}배")
-        tags.append(f"🎯목표 {_fmt_price(d['target'])}({_pct(d['target'] / e.price - 1)} · 박스높이×2 · 48h) · "
-                    f"손절 {_fmt_price(d['stop'])}({_pct(d['stop'] / e.price - 1)} · 박스 상단 −1%)")
+        if d.get("entry") is None:   # 예전 상태값 호환
+            tags.append(f"🎯목표 {_fmt_price(d['target'])}({_pct(d['target'] / e.price - 1)} · 박스높이×2 · 48h) · "
+                        f"손절 {_fmt_price(d['stop'])}({_pct(d['stop'] / e.price - 1)})")
+        else:
+            # 12-11 눌림 진입 — 박스 상단 +3% 먼저 간 뒤 2h 안 상단까지 눌리면 진입(그 뒤 눌림은 패스) · ⭐는 바로 진입
+            if d.get("star"):
+                ent = e.price
+                tags.append("⭐바로 진입 유리(잘 안 눌림)")
+            else:
+                ent = d["entry"]
+                first = "" if e.price >= d["entry_run"] else f"{_fmt_price(d['entry_run'])}(+3%) 먼저 찍고 "
+                tags.append(f"눌림 진입 {_fmt_price(ent)}(박스 상단 · {first}{d['entry_hours']}h 안에 오면 · 늦은 눌림은 패스)")
+            tags.append(f"🎯목표 {_fmt_price(d['target'])}({_pct(d['target'] / ent - 1)} · 박스높이×2 · 48h) · "
+                        f"손절 {_fmt_price(d['stop'])}({_pct(d['stop'] / ent - 1)} · 박스 중간)")
     if e.signal == "choch_warn":
         # 🔻 하락 CHoCH — 익절·청산 경고. 언제(5m 봉, 차트처럼 봉 시작 시각) · 어느
         # 저점을 깼는지 · 직전 스윙 고점에서 얼마나 내려왔는지 · 큰 흐름(4h 960선) 위 거리.

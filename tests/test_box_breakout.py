@@ -25,10 +25,10 @@ def test_box_breakout_detects_and_formats():
     assert len(ev) == 1
     d = ev[0].detail
     assert d["box_hours"] >= 24 and d["box_width"] < 0.12 and d["vol_mult"] >= 5 and d["breakout"] > 0
-    assert d["stop"] < d["box_high"] < ev[0].price < d["target"]
+    assert d["box_low"] < d["stop"] < d["box_high"] == d["entry"] < ev[0].price < d["target"]
     assert d["close_pos"] > 0.9 and d["below_30d"] is not None
     line = notify._event_line(ev[0], "https://x", "X", "crypto")
-    assert "박스 " in line and "거래량 20배" in line and "🎯목표" in line and "박스 상단 −1%" in line
+    assert "박스 " in line and "거래량 20배" in line and "🎯목표" in line and "박스 중간" in line and ("눌림 진입" in line or "바로 진입" in line)
 
 
 def test_box_breakout_rejects():

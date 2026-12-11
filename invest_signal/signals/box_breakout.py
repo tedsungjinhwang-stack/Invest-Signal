@@ -130,6 +130,10 @@ def detect(df15: pd.DataFrame, df4h: pd.DataFrame | None, symbol: str,
              "box_high": H, "box_low": L, "box_width": H / L - 1, "box_hours": m / 4,
              "breakout": e / H - 1, "vol_mult": float(vm[k]), "bar_usd": float(qv[k]),
              "close_pos": closepos, "below_30d": below, "star": star, "qvwap": qvw, "qcross": qcross,
-             "stop": H * 0.99, "target": e + 2 * (H - L)}
+             # 12-11 눌림 진입 백테스트(2달 · 📦324건): 박스 상단 +3% 먼저 오른 뒤 2h 안 상단 재터치 → 진입,
+             # 손절 박스 중간, 목표 상단+박스높이×2(48h) = 55건 +1.7% / 🔷 7건 +4.7%. 48h까지 기다리면 +0.2%.
+             # ⭐는 잘 안 눌림(눌림 없이 간 17건 48h 고점 중앙 +11.7%) → 바로 진입이 +2.5~3.2%로 더 나음.
+             "entry": H, "entry_run": H * 1.03, "entry_hours": 2,
+             "stop": (H + L) / 2, "target": H + 2 * (H - L)}
         out.append(SignalEvent(symbol=symbol, signal=NAME, bar_time=df15.index[k], price=e, detail=d))
     return out
