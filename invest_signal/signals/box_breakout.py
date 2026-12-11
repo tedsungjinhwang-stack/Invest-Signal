@@ -18,7 +18,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from ..indicators import anchored_vwap
+from ..indicators import anchored_vwap, supertrend_full
 from . import SignalEvent
 
 NAME = "box_breakout"
@@ -41,6 +41,9 @@ class Params:
     min_turnover_usd: float = 1_000_000
     star_closepos: float = 0.85     # ⭐ 돌파 봉 종가가 그 봉 고가 근처(봉 길이의 위 15% 안)
     star_below_30d: float = -0.23   # ⭐ 지금가가 30일 고점보다 23%+ 아래
+    # 12-11 요청(BIO) — 돌파 봉에서 15m 장기 수퍼트렌드(30×6)가 상승(가격이 장기선 위)이어야 한다.
+    # BIO 12-11 23:15 KST는 장기선 −1.1% 아래(하락)였는데 알림이 갔다. 2달 324건 중 하락은 5건뿐(대부분 이미 위).
+    long_st: tuple | None = (30, 6.0)
 
 
 def _qv(df15: pd.DataFrame) -> np.ndarray:
@@ -108,13 +111,18 @@ def detect(df15: pd.DataFrame, df4h: pd.DataFrame | None, symbol: str,
     qv = _qv(df15)
     n = len(c)
     ok, bh, bl, vm = _breakouts(df15, params)
-    out, last = [], -10 ** 9
+    out, last, st_dir = [], -10 ** 9, None
     for k in np.flatnonzero(ok):
         if k < n - 1 - params.grace_bars - params.rearm_bars or k - last < params.rearm_bars:
             continue
         m = _box_bars(hi, lo, k, params.band)
         if m < params.min_box_bars:
             continue
+        if params.long_st:
+            if st_dir is None:
+                st_dir = supertrend_full(df15, *params.long_st)["dir"].to_numpy(float)
+            if not st_dir[k] > 0:                  # 장기선 아래 돌파는 건너뜀(뒤에 장기선까지 넘는 돌파는 다시 볼 수 있게)
+                continue
         last = k                                   # 앞선 돌파가 있으면 24h 안 다음 돌파는 다시 안 낸다
         if k < n - 1 - params.grace_bars:
             continue

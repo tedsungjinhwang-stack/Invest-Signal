@@ -1157,6 +1157,7 @@ def _scan_box_breakout(cfg: dict, frames15: dict, frames4h: dict | None, ticker:
         vol_mult=float(s.get("vol_mult", 5.0)),
         grace_bars=int(s.get("grace_bars", 4)),
         min_turnover_usd=float(s.get("min_turnover_usd", 1_000_000)),
+        long_st=(tuple(s["long_st"]) if s.get("long_st") else None) if "long_st" in s else (30, 6.0),
     )
     out, thin = [], 0
     for sym, df in frames15.items():

@@ -129,6 +129,7 @@ signal:
     vol_mult: 5.0
     grace_bars: 4
     min_turnover_usd: 1000000
+    long_st: [30, 6.0]      # 12-11(BIO) 돌파 봉에서 15m 장기 수트(30×6) 상승이어야 · null이면 안 봄
 
   wave_short:
     enabled: true

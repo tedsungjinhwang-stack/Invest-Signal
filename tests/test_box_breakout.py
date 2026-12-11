@@ -51,3 +51,18 @@ def test_quarter_vwap_cross_mark():
     g2 = g.assign(High=1.21, Low=1.19, Close=1.2)                          # 분기 VWAP 1.2 — 아직 아래
     assert not bb.detect(df, g2, "XUSDT")[0].detail["qcross"]
     assert bb.detect(df, None, "XUSDT")[0].detail["qvwap"] is None
+
+
+def test_long_supertrend_must_be_up():
+    """12-11(BIO) — 15m 장기 수트(30×6)가 하락(가격이 장기선 아래)인 돌파는 안 낸다."""
+    df, g = _frame(), None
+    ev = bb.detect(df, g, "XUSDT")
+    assert ev
+    from invest_signal.indicators import supertrend_full
+    k = df.index.get_loc(ev[0].bar_time)
+    assert supertrend_full(df, 30, 6.0)["dir"].iloc[k] > 0
+    import unittest.mock as um
+    down = pd.DataFrame({"dir": -1.0, "line": df["Close"] * 1.05}, index=df.index)
+    with um.patch.object(bb, "supertrend_full", return_value=down):
+        assert bb.detect(df, g, "XUSDT") == []
+    assert bb.detect(df, g, "XUSDT", bb.Params(long_st=None))
