@@ -19,7 +19,7 @@ import requests
 
 from . import config as cfg_mod
 from . import data_binance, data_community, data_etf, data_qp, indicators, notify
-from .signals import (SignalEvent, choch_warn, daily_dip, fire2, leader_break, spike_bar, vwap_onset, wave_short,
+from .signals import (SignalEvent, box_breakout, choch_warn, daily_dip, fire2, leader_break, spike_bar, vwap_onset, wave_short,
                       wave3_onset,
                       whale_exit)
 from . import sent_log
@@ -1145,6 +1145,38 @@ def _spike_params(cfg: dict) -> "spike_bar.Params":
     )
 
 
+def _scan_box_breakout(cfg: dict, frames15: dict, frames4h: dict | None, ticker: dict | None, log=print) -> list:
+    """📦 15분 박스권 돌파(12-11) — 24h+ 좁은 박스(10% 폭) 위로 거래량 5배+ 봉이 마감 · 15m 120<240 · 480<240."""
+    s = (cfg.get("signal") or {}).get("box_breakout") or {}
+    if not s.get("enabled", False) or not frames15:
+        return []
+    p = box_breakout.Params(
+        box_max_width=float(s.get("box_max_width", 0.12)),
+        band=float(s.get("band", 0.10)),
+        min_box_bars=int(s.get("min_box_bars", 96)),
+        vol_mult=float(s.get("vol_mult", 5.0)),
+        grace_bars=int(s.get("grace_bars", 4)),
+        min_turnover_usd=float(s.get("min_turnover_usd", 1_000_000)),
+    )
+    out, thin = [], 0
+    for sym, df in frames15.items():
+        for ev in box_breakout.detect(df, (frames4h or {}).get(sym), sym, p):
+            stat = (ticker or {}).get(sym) or {}
+            turn = stat.get("quote_volume")
+            if turn is not None and turn < p.min_turnover_usd:
+                thin += 1
+                continue
+            if turn is not None:
+                ev.detail["turnover_24h"] = turn
+            if stat.get("change_pct") is not None:
+                ev.detail["gain_24h"] = stat["change_pct"]
+            out.append(ev)
+    if out or thin:
+        log(f"[binance] 📦 15분 박스권 돌파 {len(out)}건 (⭐ {sum(bool(e.detail.get('star')) for e in out)}건)"
+            + (f" · 거래대금 하한 미달 {thin}건 제외" if thin else ""))
+    return out
+
+
 def _scan_wave_short(cfg: dict, frames15: dict, ticker: dict | None, log=print) -> list:
     """📉 파동끝 숏(12-07) — C파 시작→첫 고점 뒤 0.382 근처 되돌림 · 다시 올라 역피보 1.13에 닿은 봉(하락 다이버)."""
     s = (cfg.get("signal") or {}).get("wave_short") or {}
@@ -1402,7 +1434,7 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
                 ongoing.append(held)
     if events or ongoing or thin or falling or early_box or early_cut:
         log(f"[binance] 상승초입 {len(events) - burst_n - early_n}건 · 💥(폭증·되돌림·3파확정·1:1도달) {burst_n}건"
-            f" · 🌱15분 돌파 되돌림 {early_n}건" + (f"(📦박스 위험 {early_box}건 제외)" if early_box else "")
+            f" · 🌱15분 되돌림 {early_n}건" + (f"(📦박스 위험 {early_box}건 제외)" if early_box else "")
             + (f"({'🚀' if params.early_rocket_only else '🏆'} 아님 {early_cut}건 제외)" if early_cut else "")
             + f" · 추적 {len(ongoing)}건"
             + (f" · 거래대금 하한 미달 {thin}건 제외" if thin else "")
@@ -1572,6 +1604,7 @@ def scan_crypto(cfg: dict, detectors, log=print, intrabar: bool = False,
             intrabar=intrabar, frames15=frames15)
         leader_events = (spike_events + vo_events + leader_events
                          + _scan_wave_short(cfg, frames15, ticker, log)
+                         + _scan_box_breakout(cfg, frames15, frames, ticker, log)
                          + _scan_wave3(cfg, source, symbols, ticker, workers, log)
                          + _scan_daily_dip(cfg, source, state, spike_events, ticker, workers, log))
         leader_ongoing = spike_ongoing + vo_ongoing + leader_ongoing
@@ -1994,7 +2027,7 @@ def _collapse(events: list) -> list:
     return list(best.values())
 
 
-ONSET_ONLY_KEEP = {"vwap_onset", "fire2", "wave_short"}
+ONSET_ONLY_KEEP = {"vwap_onset", "fire2", "wave_short", "box_breakout"}
 
 
 def _onset_only_cfg(cfg: dict) -> dict:

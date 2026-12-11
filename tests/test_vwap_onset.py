@@ -804,7 +804,7 @@ def test_early_pullback_after_long_st_flip_with_positive_cvd(monkeypatch):
     # 🟢상승초입 칸이 아니라 따로 '🌱 15분 돌파 되돌림' 칸 · 🔥만 보기 머리도 그 이름
     always = ("vwap_onset",)
     msg = notify.format_events(ev, [], {}, title=notify.fire_only_title(ev, always))
-    assert msg.startswith("🌱 <b>15분 돌파 되돌림</b> · ") and "\n🌱 <b>15분 돌파 되돌림</b>\n" in msg
+    assert msg.startswith("🌱 <b>15분 되돌림</b> · ") and "\n🌱 <b>15분 되돌림</b>\n" in msg
     assert "상승초입" not in msg
     assert vo.early_pullbacks(df.iloc[:992], None, "XUSDT", _ep()) == []        # 아직 23.6%까지 안 내려옴
     assert vo.early_pullbacks(_early_frame(n=1005), None, "XUSDT", _ep()) == []  # 지나간 건 안 낸다

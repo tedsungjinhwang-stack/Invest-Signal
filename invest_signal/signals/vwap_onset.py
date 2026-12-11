@@ -1117,7 +1117,7 @@ def early_trophy(d: dict) -> bool:
 
 
 EARLY_STAGE = "🌱돌파되돌림"
-EARLY_LABEL = "15분 돌파 되돌림"    # 12-07 요청 — 🟢상승초입 칸이 아니라 따로 칸('ABC B파 되돌림'에서 이름 변경 — ↩️ B파 표시와 헷갈림)
+EARLY_LABEL = "15분 되돌림"    # 12-11 요청 이름 변경(📦 15분 박스권 돌파와 구분) · 12-07 요청 — 🟢상승초입 칸이 아니라 따로 칸('ABC B파 되돌림'에서 이름 변경 — ↩️ B파 표시와 헷갈림)
 
 
 def _align_masks(mas: list, grace: int, cross_max: float) -> tuple:
