@@ -38,3 +38,16 @@ def test_box_breakout_rejects():
     assert bb.detect(df, None, "XUSDT") == []                               # 거래량 5배 미만
     up = _frame(); up["Close"] = up["Close"] + np.linspace(0, 3, len(up)); up["High"] = up["Close"] * 1.002; up["Low"] = up["Close"] * 0.998
     assert bb.detect(up, None, "XUSDT") == []                               # 정배열(120>240) 자리
+
+
+def test_quarter_vwap_cross_mark():
+    df = _frame()
+    idx4 = pd.date_range("2026-11-25", periods=60, freq="4h", tz="UTC")
+    g = pd.DataFrame({"High": 1.13, "Low": 1.11, "Close": 1.12, "Volume": 1000.0}, index=idx4)   # 분기 VWAP 1.12
+    d = bb.detect(df, g, "XUSDT")[0].detail
+    assert abs(d["qvwap"] - 1.12) < 1e-9 and d["qcross"]                  # 직전 종가(~1.1) < 1.12 ≤ 돌파 종가 1.16
+    line = notify._event_line(bb.detect(df, g, "XUSDT")[0], "https://x", "X", "crypto")
+    assert "🔷분기VWAP 1.12 돌파" in line
+    g2 = g.assign(High=1.21, Low=1.19, Close=1.2)                          # 분기 VWAP 1.2 — 아직 아래
+    assert not bb.detect(df, g2, "XUSDT")[0].detail["qcross"]
+    assert bb.detect(df, None, "XUSDT")[0].detail["qvwap"] is None

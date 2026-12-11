@@ -9,6 +9,8 @@ TAG 12-11: 60h 동안 10% 폭 박스 · 12:00 봉 거래량 142배 · 박스 상
   매매(돌파 봉 종가 진입 · 박스 상단 −1% 손절 · 박스 높이 ×2 익절 · 48h) 평균 −0.27%(10월 −0.3 · 이후 −0.2).
   ⭐ 돌파 봉이 고가 근처(위 15% 안)에서 마감 & 30일 고점보다 23%+ 아래: 38건(하루 ~0.7) · +1.29%(10월 +2.2 · 이후 +1.0)
   · 박스 하단 붕괴 29% · 48h 최고 중앙 +8.2%.
+  🔷 돌파 봉이 분기 VWAP까지 위로 뚫음(12-11 · TAG): 33건(하루 ~0.6) · 48h 최고 중앙 +7.5%(전체 +4.5%) · 7일 +20% 24%(16%)
+  · +0.47%(10월 +0.4 · 이후 +1.0) — 더 크게 가지만 박스 하단 붕괴도 55%로 많다.
 """
 
 from dataclasses import dataclass
@@ -16,6 +18,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from ..indicators import anchored_vwap
 from . import SignalEvent
 
 NAME = "box_breakout"
@@ -66,6 +69,22 @@ def _high_30d(df15: pd.DataFrame, df4h: pd.DataFrame | None, k: int) -> float | 
     return max(hs) if hs else None
 
 
+def _quarter_vwap(df4h: pd.DataFrame | None, at) -> float | None:
+    """분기 앵커드 VWAP — 4h 프레임으로, 돌파 봉이 든 4h봉 전까지 값(그 봉 거래량은 안 쓴다)."""
+    if df4h is None or len(df4h) == 0 or "Volume" not in df4h:
+        return None
+    g = df4h[df4h.index < pd.Timestamp(at).floor("4h")]
+    if not len(g):
+        return None
+    q = anchored_vwap(g, "Q")
+    if q is None or q.empty or not np.isfinite(q.iloc[-1]):
+        return None
+    # 분기가 막 바뀐 뒤엔 직전 4h봉이 지난 분기 것일 수 있다 — 같은 분기일 때만
+    if g.index[-1].tz_convert(None).to_period("Q") != pd.Timestamp(at).tz_convert(None).to_period("Q"):
+        return None
+    return float(q.iloc[-1])
+
+
 def _breakouts(df15: pd.DataFrame, params: Params) -> np.ndarray:
     """박스 돌파 봉 마스크(박스 길이 제외) — 이평선 자리 · 박스 폭 · 박스 상단 위 마감 · 거래량."""
     hi, lo, c = (df15[x].to_numpy(float) for x in ("High", "Low", "Close"))
@@ -105,10 +124,12 @@ def detect(df15: pd.DataFrame, df4h: pd.DataFrame | None, symbol: str,
         h30 = _high_30d(df15, df4h, k)
         below = float(e / h30 - 1) if h30 else None
         star = bool(closepos >= params.star_closepos and below is not None and below <= params.star_below_30d)
+        qvw = _quarter_vwap(df4h, df15.index[k])
+        qcross = bool(qvw is not None and (H < qvw <= e or c[k - 1] < qvw <= e))
         d = {"label": LABEL, "interval": INTERVAL, "stage": STAGE,
              "box_high": H, "box_low": L, "box_width": H / L - 1, "box_hours": m / 4,
              "breakout": e / H - 1, "vol_mult": float(vm[k]), "bar_usd": float(qv[k]),
-             "close_pos": closepos, "below_30d": below, "star": star,
+             "close_pos": closepos, "below_30d": below, "star": star, "qvwap": qvw, "qcross": qcross,
              "stop": H * 0.99, "target": e + 2 * (H - L)}
         out.append(SignalEvent(symbol=symbol, signal=NAME, bar_time=df15.index[k], price=e, detail=d))
     return out

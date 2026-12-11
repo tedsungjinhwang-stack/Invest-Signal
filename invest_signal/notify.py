@@ -758,6 +758,9 @@ def _event_line(e, url: str, name: str, kind: str) -> str:
         # 📦 15분 박스권 돌파(12-11) — 박스(길이·폭) · 돌파 봉(박스 상단 대비 · 거래량) · 손절(박스 상단 −1%) · 목표(박스 높이 ×2)
         if d.get("star"):
             tags.append("⭐고가 마감·30일 고점 " + _pct(d["below_30d"]))
+        if d.get("qcross"):
+            # 🔷(12-11 · TAG) 돌파 봉이 분기 VWAP까지 위로 뚫음 — 두 달 33건 48h 최고 중앙 +7.5% · 단 박스 하단 붕괴 55%
+            tags.append(f"🔷분기VWAP {_fmt_price(d['qvwap'])} 돌파")
         tags.append(f"박스 {d['box_hours']:.0f}h · 폭 {d['box_width'] * 100:.1f}% · 상단 {_fmt_price(d['box_high'])} 대비 {_pct(d['breakout'])}")
         tags.append(f"거래량 {d['vol_mult']:.0f}배")
         tags.append(f"🎯목표 {_fmt_price(d['target'])}({_pct(d['target'] / e.price - 1)} · 박스높이×2 · 48h) · "
