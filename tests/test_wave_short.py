@@ -55,3 +55,16 @@ def test_section_title():
     ev = ws.detect(_frame(), "XUSDT")
     msg = notify.format_events(ev, [], {}, title=notify.fire_only_title(ev, ("wave_short",)))
     assert msg.startswith("📉 <b>파동끝 숏</b> · ") and "\n📉 <b>파동끝 숏</b>\n" in msg
+
+
+def test_oi_divergence_helper():
+    """12-12 — 1.13 닿은 때 OI(USD)가 첫 고점(H1) 때보다 낮으면 OI 다이버."""
+    idx = pd.date_range("2026-12-01", periods=10, freq="15min", tz="UTC")
+    oi = pd.Series([100, 110, 120, 118, 115, 112, 108, 105, 103, 101.0], index=idx)
+    d = ws.oi_divergence(oi, idx[1], idx[6])          # 고점 봉 끝(idx2=120) vs 닿은 봉 끝(idx7=105)
+    assert d["oi_div"] and d["oi_top"] == 120 and d["oi_now"] == 105
+    assert not ws.oi_divergence(oi, idx[0], idx[0])["oi_div"]
+    assert ws.oi_divergence(None, idx[1], idx[6]) is None
+    ev = ws.detect(_frame(), "XUSDT")[0]
+    ev.detail.update(d)
+    assert "OI 다이버(첫 고점 대비 -12%)" in notify._event_line(ev, "u", "X", "crypto")

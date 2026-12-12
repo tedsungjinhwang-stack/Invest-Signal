@@ -761,6 +761,9 @@ def _event_line(e, url: str, name: str, kind: str) -> str:
         tags.append(" · ".join(f"{k} {_fmt_price(v)}" for k, v in lv.items()))
         if d.get("rsi_top") is not None:
             tags.append(f"RSI {d['rsi_top']:.0f}→{d['rsi_now']:.0f}" + (" 하락다이버" if d.get("div") else ""))
+        if d.get("oi_div"):
+            # 12-12 — 1.13 닿은 때 OI(USD)가 첫 고점 때보다 낮음
+            tags.append(f"OI 다이버(첫 고점 대비 {_pct(d['oi_chg'])})")
     if e.signal == "box_breakout":
         # 📦 15분 박스권 돌파(12-11) — 박스(길이·폭) · 돌파 봉(박스 상단 대비 · 거래량) · 눌림 진입(박스 상단) · 손절(박스 중간) · 목표(상단+박스 높이 ×2)
         if d.get("star"):

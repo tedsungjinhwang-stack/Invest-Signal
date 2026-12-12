@@ -1178,7 +1178,7 @@ def _scan_box_breakout(cfg: dict, frames15: dict, frames4h: dict | None, ticker:
     return out
 
 
-def _scan_wave_short(cfg: dict, frames15: dict, ticker: dict | None, log=print) -> list:
+def _scan_wave_short(cfg: dict, frames15: dict, ticker: dict | None, log=print, source: str | None = None) -> list:
     """📉 파동끝 숏(12-07) — C파 시작→첫 고점 뒤 0.382 근처 되돌림 · 다시 올라 역피보 1.13에 닿은 봉(하락 다이버)."""
     s = (cfg.get("signal") or {}).get("wave_short") or {}
     if not s.get("enabled", False) or not frames15:
@@ -1190,8 +1190,10 @@ def _scan_wave_short(cfg: dict, frames15: dict, ticker: dict | None, log=print) 
         need_div=bool(s.get("need_div", True)),
         grace_bars=int(s.get("grace_bars", 4)),
         min_turnover_usd=float(s.get("min_turnover_usd", 1_500_000)),
+        need_oi_div=bool(s.get("need_oi_div", False)),
     )
-    out, thin = [], 0
+    out, thin, oi_cut = [], 0, 0
+    oi_sess = requests.Session() if p.need_oi_div else None
     for sym, df in frames15.items():
         for ev in wave_short.detect(df, sym, p):
             stat = (ticker or {}).get(sym) or {}
@@ -1199,13 +1201,27 @@ def _scan_wave_short(cfg: dict, frames15: dict, ticker: dict | None, log=print) 
             if turn is not None and turn < p.min_turnover_usd:
                 thin += 1
                 continue
+            if p.need_oi_div:
+                # 12-12(요청) RSI 다이버 + OI 다이버(1.13 때 OI < 첫 고점 때 OI) — 못 재거나 아니면 뺀다
+                od = None
+                try:
+                    oi = data_binance.open_interest_hist(oi_sess, sym, source, period="15m",
+                                                         limit=200, value=True) if source else None
+                    od = wave_short.oi_divergence(oi, ev.detail["top_time"], ev.bar_time)
+                except Exception:                       # noqa: BLE001
+                    od = None
+                if not (od and od["oi_div"]):
+                    oi_cut += 1
+                    continue
+                ev.detail.update(od)
             if turn is not None:
                 ev.detail["turnover_24h"] = turn
             if stat.get("change_pct") is not None:
                 ev.detail["gain_24h"] = stat["change_pct"]
             out.append(ev)
-    if out or thin:
+    if out or thin or oi_cut:
         log(f"[binance] 📉 파동끝 숏 {len(out)}건" + (f" · 거래대금 하한 미달 {thin}건 제외" if thin else "")
+            + (f" · OI 다이버 아님 {oi_cut}건 제외" if oi_cut else "")
             + f" (파동 +{p.min_wave:.0%}↑ · 되돌림 {p.retr_min:g}~{p.retr_max:g} · 역피보 1.13 · "
             + ("하락 다이버" if p.need_div else "다이버 안 봄") + ")")
     return out
@@ -1607,7 +1623,7 @@ def scan_crypto(cfg: dict, detectors, log=print, intrabar: bool = False,
             s, source, symbols, cfg, state, log, frames, ticker,
             intrabar=intrabar, frames15=frames15)
         leader_events = (spike_events + vo_events + leader_events
-                         + _scan_wave_short(cfg, frames15, ticker, log)
+                         + _scan_wave_short(cfg, frames15, ticker, log, source)
                          + _scan_box_breakout(cfg, frames15, frames, ticker, log)
                          + _scan_wave3(cfg, source, symbols, ticker, workers, log)
                          + _scan_daily_dip(cfg, source, state, spike_events, ticker, workers, log))

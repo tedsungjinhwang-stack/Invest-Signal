@@ -45,6 +45,8 @@ class Params:
     rearm_bars: int = 48             # 같은 종목은 12h에 한 번 — 단 새 H1이 직전 알림 가격 +5%를 넘었으면(앞 숏은 손절) 다시
     grace_bars: int = 4
     min_turnover_usd: float = 1_500_000
+    # 12-12(요청) RSI 다이버에 더해 OI 다이버도 — 1.13 닿은 봉 OI(USD 가치) < 첫 고점(H1) 봉 OI. OI는 스캐너가 따로 받는다.
+    need_oi_div: bool = False
 
 
 def _rsi(c: np.ndarray, n: int) -> np.ndarray:
@@ -101,6 +103,20 @@ def _setups(df15: pd.DataFrame, params: Params):
                     last, last_px = q, float(c[q])
                 break
     return out
+
+
+def oi_divergence(oi: pd.Series | None, top_time, touch_time) -> dict | None:
+    """OI 다이버(12-12) — 첫 고점(H1) 봉이 끝난 시점 OI vs 1.13 닿은 봉이 끝난 시점(진행 중이면 최신) OI.
+    oi는 15m 스냅샷(USD 가치). 못 재면 None. 한 달(11-07~12-06) RSI 다이버 130건 중 OI 다이버 7건:
+    1.13~1.272에서 꺾여 4파 저점까지 57%(전체 36%) · 1.272 뚫림 43%(64%) · 숏 평균 +3.8%(+1.5%) — 표본 적음."""
+    if oi is None or not len(oi):
+        return None
+    step = pd.Timedelta(minutes=15)
+    a = oi.asof(pd.Timestamp(top_time) + step)
+    b = oi.asof(pd.Timestamp(touch_time) + step)
+    if not (a == a and b == b and a > 0):
+        return None
+    return {"oi_top": float(a), "oi_now": float(b), "oi_chg": float(b / a - 1), "oi_div": bool(b < a)}
 
 
 def detect(df15: pd.DataFrame, symbol: str, params: Params = Params()) -> list[SignalEvent]:
