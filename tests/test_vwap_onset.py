@@ -1217,3 +1217,13 @@ def test_align_tag_shape_allowed_with_warning():
     tags = " · ".join(notify._band_tags(d))
     assert "⚠️480선이 240선 아래(완전 역배열 아님)" in tags
     assert "480선" not in " · ".join(notify._band_tags({**d, "align_tag": False}))
+
+
+def test_tag_shape_poc7_relaxed_with_warning():
+    """12-12(BIO) — 120<240 · 480<240 모양일 때만 7일 매물 중심 근처도 🚀로 보내고 ⚠️ 표시."""
+    d = {"score": 3, "box_h": 20.0, "up30": 0.2, "poc7_low": 0.001, "zones_broken": False}
+    assert not vo.early_rocket(d) and vo.early_rocket(d, False, True)
+    w = {**d, "up30": 0.38}
+    assert not vo.early_wall(w) and vo.early_wall(w, False, True)
+    tags = " · ".join(notify._band_tags({"stage": vo.EARLY_STAGE, "rocket": True, "align_tag": True, **d}))
+    assert "⚠️7일 매물 중심 근처(+0% · 붕괴 위험)" in tags
