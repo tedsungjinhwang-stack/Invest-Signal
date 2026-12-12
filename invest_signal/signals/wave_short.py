@@ -35,7 +35,7 @@ class Params:
     pivot: int = 8                   # 스윙 저점(S) — 앞뒤 8봉(2h) 최저 · H1 — 앞 8봉 최고이고 다음 봉이 못 넘음
     lookback: int = 192              # S는 H1 전 48h 안
     min_wave: float = 0.2            # S→H1 +20% 이상
-    retr_min: float = 0.33           # H1 뒤 첫 되돌림 비율(0.382 근처)
+    retr_min: float = 0.33           # H1 뒤 첫 되돌림 비율(0.382 근처) — 실사용은 config(12-12: 0.236~0.382)
     retr_max: float = 0.45
     zone: tuple = (1.13, 1.272)      # 역피보(S→H1 길이) — 1.13에 닿는 봉에서 알린다
     break_bars: int = 48             # H1 뒤 12h 안에 H1을 다시 넘어야
