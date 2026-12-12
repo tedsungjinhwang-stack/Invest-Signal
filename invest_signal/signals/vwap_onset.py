@@ -127,6 +127,9 @@ class Params:
     # 완전 역배열이었고, 나머지(240<480)는 그대로이며, 120이 240보다 early_align_cross_max 이하로만 위. 0이면 안 본다.
     early_align_grace: int = 0
     early_align_cross_max: float = 0.03
+    # 12-12(요청 · BIO) — 120<240이고 480이 240 아래(TAG 모양 · 완전 역배열 아님)도 인정. ⚠️ 표시를 붙인다.
+    # 두 달: 🌱 🚀·🧱 하루 +0.7건 · C파 도달 69%(지금과 같음) · 붕괴 33%(지금 26%) · 7일 평균 −0.5%(지금 +1.3%)
+    early_align_tag: bool = False
     # 12-08(요청 · BB) — 1파 시작부터 누적 CVD 하한(1파~지금 거래대금 대비 비율). None이면 '> 0'(예전 그대로)
     early_cvd_min_ratio: float | None = None
     early_cvd: bool = True
@@ -1160,6 +1163,10 @@ def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
     hi, lo, c = (df15[k].to_numpy(float) for k in ("High", "Low", "Close"))
     mas = [df15["Close"].rolling(int(w)).mean().to_numpy() for w in params.early_align]
     bear, soft = _align_masks(mas, params.early_align_grace, params.early_align_cross_max)
+    if params.early_align_tag and len(mas) >= 3:
+        tag = (mas[0] < mas[1]) & (mas[2] < mas[1]) & ~bear & ~soft   # NaN이면 False
+    else:
+        tag = np.zeros(n, dtype=bool)
     if has_cvd:
         qv = df15["QuoteVolume"].to_numpy(float)
         cum = np.nancumsum(2 * df15["TakerBuyQuote"].to_numpy(float) - qv)
@@ -1181,7 +1188,7 @@ def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
             leg = top - w0
             if leg / w0 >= params.early_leg_min and lo[k] <= top - params.early_pullback * leg:
                 inpb = True
-            if not inpb or not (bear[k] or soft[k]):
+            if not inpb or not (bear[k] or soft[k] or tag[k]):
                 continue
             cvd = float(cum[k] - (cum[w0i - 1] if w0i > 0 else 0.0)) if has_cvd else None
             if params.early_cvd:
@@ -1199,7 +1206,7 @@ def early_pullbacks(df15: pd.DataFrame, df4h: pd.DataFrame, symbol: str,
                       "ret_1h": float(c[k] / c[k - 4] - 1), "ret_4h": float(c[k] / c[k - 16] - 1),
                       "ret_24h": float(c[k] / c[k - 96] - 1),
                       "w0_time": df15.index[w0i].isoformat(), "top_time": df15.index[ti].isoformat(),
-                      "align_soft": bool(soft[k])}
+                      "align_soft": bool(soft[k]), "align_tag": bool(tag[k])}
                 if params.early_score:
                     dd.update(h1_up=bool(_st1h_up(df15)[k]), overhead=_overhead(df15, k))
                 if params.early_trophy_only:

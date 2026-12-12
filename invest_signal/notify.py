@@ -396,6 +396,9 @@ def _band_tags(d: dict) -> list[str]:
             tags.append("⚠️OB·FVG 다 뚫림(붕괴 위험 큼)")
         if d.get("align_soft") and (d.get("rocket") or d.get("wall")):
             tags.append("↗️120선이 240선 막 돌파")
+        if d.get("align_tag") and (d.get("rocket") or d.get("wall")):
+            # ⚠️(12-12 · BIO) 120<240이지만 480이 240 아래 — 두 달 42건: 붕괴 33% · 7일 평균 −0.5%(완전 역배열 +1.3%)
+            tags.append("⚠️480선이 240선 아래(완전 역배열 아님)")
         if d.get("wall"):
             # 🧱(12-07 · 제타) — 🚀 조건 중 위 매물만 두꺼움. 뚫으면 크게 가지만 38일 35건 중 7일 손절 먼저 81% · 평균 −8.4%
             tags.append(f"🧱매물벽(위 +20% 매물 {d['up30'] * 100:.0f}% · 뚫으면 크게 · 손절 많음)")

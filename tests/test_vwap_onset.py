@@ -1209,3 +1209,11 @@ def test_burst_warn_sends_non_trophy_with_marks(monkeypatch):
     assert tags.startswith("⚠️🏆 아님(스윕·스프링 없음 · 7일고점 못 넘음)(SOS·위 4h OB 없음)") and "🎯목표" in tags
     ob["v"] = 0.03                                                                 # 위 4h OB +3% → 그래도 안 보냄
     assert vo.pullbacks(df.iloc[:294], df, "XUSDT", pw) == []
+
+
+def test_align_tag_shape_allowed_with_warning():
+    """12-12(BIO) — 120<240 · 480<240 모양도 🌱 후보로 인정하고 ⚠️ 표시."""
+    d = {"stage": vo.EARLY_STAGE, "rocket": True, "box_h": 20.0, "up30": 0.12, "align_tag": True}
+    tags = " · ".join(notify._band_tags(d))
+    assert "⚠️480선이 240선 아래(완전 역배열 아님)" in tags
+    assert "480선" not in " · ".join(notify._band_tags({**d, "align_tag": False}))
