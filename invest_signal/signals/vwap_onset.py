@@ -133,6 +133,9 @@ class Params:
     # 12-12(요청 · BIO) — 그 모양(align_tag)일 때만 🚀·🧱의 '7일 매물 중심 ±9% 밖' 조건을 풀고 ⚠️ 표시.
     # 두 달: 하루 +1.7건 · C파 62% · 붕괴 35% · 7일 평균 +0.4%(완전 역배열까지 풀면 −2.4%라 거기는 안 푼다)
     early_tag_poc7: bool = False
+    # 12-15(요청 · LSK) — 🚀·🧱의 '1파 전 박스 36h 이하' 조건을 풀고 길면 ⚠️ 표시. LSK 12-15 23:30 KST는 박스 210h ·
+    # ⭐5로 빠졌다(그 뒤 +11%). 두 달: 하루 +2.6건 · 붕괴 ~40% · 7일 평균 ~−1.9%(72h+는 ⭐4+여도 붕괴 66%).
+    early_long_box: bool = False
     # 12-08(요청 · BB) — 1파 시작부터 누적 CVD 하한(1파~지금 거래대금 대비 비율). None이면 '> 0'(예전 그대로)
     early_cvd_min_ratio: float | None = None
     early_cvd: bool = True
@@ -1016,27 +1019,28 @@ ROCKET_MIN_SCORE, ROCKET_BOX_H, ROCKET_UP30, ROCKET_POC7 = 3, 36.0, 0.25, 0.09
 WALL_UP30_STAR3 = 0.40     # 🧱 ⭐3은 위 매물 40%까지만(12-08 · 38일 ⭐3 & 25~40% 17건 +1.45% · 40%+ 27건 −2.30%)
 
 
-def early_wall(d: dict, allow_broken: bool = False, allow_poc7: bool = False) -> bool:
+def early_wall(d: dict, allow_broken: bool = False, allow_poc7: bool = False, allow_long_box: bool = False) -> bool:
     """🌱 🧱 매물벽(12-07 요청) — 박스 짧음 · 7일 매물중심 ±9% 밖 · OB·FVG 다 뚫림 아님인데 바로 위(+20% 안) 30일 매물이
     25% 넘게 깔린 자리 중 ⭐4+(위 매물 얼마든) 또는 ⭐3 & 위 매물 40% 이하(12-08 · 에덴). 🚀에선 빠지지만 표시를 달아 보낸다
     (뚫으면 크게 · 대부분은 막힌다). 38일: 57건(하루 ~1.5) · 48h 붕괴 49% · 7일 손절 먼저 64% · 평균 −4.5%."""
     box, up, poc7 = d.get("box_h"), d.get("up30"), d.get("poc7_low")
     sc = d.get("score") or 0
     return bool((sc >= ROCKET_MIN_SCORE + 1 or (sc >= ROCKET_MIN_SCORE and up is not None and up <= WALL_UP30_STAR3))
-                and box is not None and box <= ROCKET_BOX_H
+                and box is not None and (allow_long_box or box <= ROCKET_BOX_H)
                 and up is not None and up > ROCKET_UP30
                 and (allow_poc7 or not (poc7 is not None and abs(poc7) <= ROCKET_POC7))
                 and (allow_broken or not d.get("zones_broken")))
 
 
-def early_rocket(d: dict, allow_broken: bool = False, allow_poc7: bool = False) -> bool:
+def early_rocket(d: dict, allow_broken: bool = False, allow_poc7: bool = False,
+                 allow_long_box: bool = False) -> bool:
     """🌱 🚀(12-07 요청) — ⭐3+ & 매물대(1파 전 박스 36h 이하 · 30일 매물 중 바로 위 +20% 안 25% 이하) &
     붕괴방지(7일 매물 중심이 되돌림 저점 ±9% 밖 · 1파 OB·FVG 다 뚫림 아님).
     🌱 1,518건(38일): 133건(하루 ~3.5) · 붕괴 25%(전체 46%) · C파 0.618 71% · 1:1 48% · 1.272 32% ·
     롱(1파 시작 손절·고점+5% 익절·48h) +2.22%(4등분 +4.2/+1.6/+2.5/+1.2) · +20% 간 종목 상당수 포함."""
     box, up, poc7 = d.get("box_h"), d.get("up30"), d.get("poc7_low")
     return bool((d.get("score") or 0) >= ROCKET_MIN_SCORE
-                and box is not None and box <= ROCKET_BOX_H
+                and box is not None and (allow_long_box or box <= ROCKET_BOX_H)
                 and up is not None and up <= ROCKET_UP30
                 and (allow_poc7 or not (poc7 is not None and abs(poc7) <= ROCKET_POC7))
                 and (allow_broken or not d.get("zones_broken")))

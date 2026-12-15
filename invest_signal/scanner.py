@@ -1327,6 +1327,7 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
         early_align_cross_max=float(s.get("early_align_cross_max", 0.03)),
         early_align_tag=bool(s.get("early_align_tag", False)),
         early_tag_poc7=bool(s.get("early_tag_poc7", False)),
+        early_long_box=bool(s.get("early_long_box", False)),
         early_cvd_min_ratio=(None if s.get("early_cvd_min_ratio") is None else float(s["early_cvd_min_ratio"])),
         early_cvd=bool(s.get("early_cvd", True)),
         early_score=bool(s.get("early_score", False)),
@@ -1439,10 +1440,11 @@ def _scan_vwap_onset(cfg: dict, frames15: dict, frames4h: dict,
                 if params.early_rocket_only:
                     ab = params.early_zones_warn          # 12-08 OB·FVG 다 뚫림은 ⚠️ 표시만(요청 · BB)
                     ap = bool(params.early_tag_poc7 and ev.detail.get("align_tag"))
-                    ev.detail["rocket"] = vwap_onset.early_rocket(ev.detail, ab, ap)
+                    lb = params.early_long_box                     # 12-15 LSK — 1파 전 박스 길어도(⚠️ 표시)
+                    ev.detail["rocket"] = vwap_onset.early_rocket(ev.detail, ab, ap, lb)
                     # 🧱 매물벽(12-07) — 위 매물만 두꺼운 ⭐4+는 표시 달고 보낸다
                     ev.detail["wall"] = bool(params.early_wall and not ev.detail["rocket"]
-                                             and vwap_onset.early_wall(ev.detail, ab, ap))
+                                             and vwap_onset.early_wall(ev.detail, ab, ap, lb))
                     if not (ev.detail["rocket"] or ev.detail["wall"]):
                         early_cut += 1          # 12-07 🚀만 받기(요청) — ⭐3+ · 매물대 · 붕괴방지
                         continue

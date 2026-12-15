@@ -1227,3 +1227,14 @@ def test_tag_shape_poc7_relaxed_with_warning():
     assert not vo.early_wall(w) and vo.early_wall(w, False, True)
     tags = " · ".join(notify._band_tags({"stage": vo.EARLY_STAGE, "rocket": True, "align_tag": True, **d}))
     assert "⚠️7일 매물 중심 근처(+0% · 붕괴 위험)" in tags
+
+
+def test_long_box_relaxed_with_warning():
+    """12-15(LSK) — 1파 전 박스가 36h 넘어도 보내고 ⚠️ 표시."""
+    d = {"score": 5, "box_h": 210.0, "up30": 0.35, "poc7_low": 0.15, "zones_broken": False}
+    assert not vo.early_wall(d) and vo.early_wall(d, False, False, True)
+    r = {**d, "up30": 0.2}
+    assert not vo.early_rocket(r) and vo.early_rocket(r, False, False, True)
+    tags = " · ".join(notify._band_tags({"stage": vo.EARLY_STAGE, "wall": True, **d}))
+    assert "⚠️1파 전 박스 210h(길면 붕괴 많음)" in tags
+    assert "⚠️1파 전 박스" not in " · ".join(notify._band_tags({"stage": vo.EARLY_STAGE, "wall": True, **d, "box_h": 20.0}))
