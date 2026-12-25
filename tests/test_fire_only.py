@@ -339,3 +339,21 @@ def test_pullback_only_turnover_floor(monkeypatch):
     tick["XUSDT"]["quote_volume"] = 9e6
     ev, _ = scanner._scan_vwap_onset(cfg, {"XUSDT": df}, {"XUSDT": df}, tick, log=lambda *a: None)
     assert sorted(e.detail["stage"] for e in ev) == sorted([vo.CONFIRM_STAGE, vo.PULLBACK_STAGE])
+
+
+def test_board_message_only_on_four_hour_scan(monkeypatch, tmp_path):
+    """12-25 — board_close_only: 순위표만 나가는 메시지는 4시간 마감 스캔에서만. 매시·30분 스캔에선 안 보낸다."""
+    cfg = {"notify": {"fire_only": True, "board_always": True, "board_minute_before": 60, "board_close_only": True}}
+    monkeypatch.setattr(scanner.cfg_mod, "load", lambda p: cfg)
+    monkeypatch.setattr(scanner, "scan_crypto",
+                        lambda *a, **k: ([], [], [{"symbol": "ZUSDT", "rank": 1, "gain_24h": 0.5}]))
+    monkeypatch.setattr(scanner, "scan_yfinance", lambda *a, **k: ([], [], {}, {}))
+    monkeypatch.setattr(scanner, "_scan_community", lambda *a, **k: {})
+    sent = []
+    monkeypatch.setattr(notify, "send_telegram", lambda msg, log=print: sent.append(msg) or True)
+    st = str(tmp_path / "alerts_state.json")
+    scanner.run("x.yaml", st, intrabar=True, log=lambda *x: None)
+    scanner.run("x.yaml", st, onset_only=True, log=lambda *x: None)
+    assert sent == []
+    scanner.run("x.yaml", st, log=lambda *x: None)
+    assert len(sent) == 1 and "24h 상승률 TOP" in sent[0]

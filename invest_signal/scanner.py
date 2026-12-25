@@ -2328,6 +2328,8 @@ def run(config_path: str, state_path: str, only: str | None = None,
         # 24h 상승률 순위표는 새 시그널이 없어도 매번 보낸다(notify.board_always, 10-13 요청)
         # 30분 스캔(11-28~)에서는 순위표만 나가는 메시지는 정시 실행(:00~:29)에만 — 30분마다 오면 시끄럽다
         board_now = pd.Timestamp.now(tz="UTC").minute < int(ncfg.get("board_minute_before", 60))
+        if ncfg.get("board_close_only", False):     # 12-25(요청) 순위표만 나가는 메시지는 4시간 마감 스캔에서만
+            board_now = not intrabar
         if crypto_board and ncfg.get("board_always", False) and board_now:
             msg = notify.format_events([], [], {}, crypto_board=crypto_board, community=community,
                                        title="📈 <b>24h 상승률 TOP</b>")
