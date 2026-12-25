@@ -37,12 +37,12 @@ def chart_url(symbol: str, kind: str, market: str = "US") -> str:
     return f"https://www.tradingview.com/symbols/{symbol}/"
 
 
-SIGNAL_EMOJI = {"하따봉": "🧨", "급등봉": "🚀", "일봉 눌림": "📅", "상승초입": "🟢", "15분 되돌림": "🌱", "15분 박스권 돌파": "📦", "파동끝 숏": "📉", "3파초입": "3️⃣", "3파확정": "3️⃣", "눌림목": "🔵", "펌핑초기": "🌱",
+SIGNAL_EMOJI = {"하따봉": "🧨", "급등봉": "🚀", "일봉 눌림": "📅", "상승초입": "🟢", "15분 되돌림": "🌱", "15분 박스권 돌파": "📦", "파동끝 숏": "📉", "세션VWAP 상단 숏": "📉", "3파초입": "3️⃣", "3파확정": "3️⃣", "눌림목": "🔵", "펌핑초기": "🌱",
                 "파동": "🌊", "크립토 모멘텀 눌림목/이탈": "⚡", "세력 이탈": "🚨",
                 "하락 CHoCH": "🔻", "하락전환": "🔻"}
 # 🚀급등봉이 맨 위다 — 방금 터진 봉이라 시의성이 제일 짧다. 나머지는
 # 자리(셋업)라 한두 시간 늦게 읽어도 뜻이 안 변하지만 이건 변한다.
-SIGNAL_ORDER = ["하따봉", "급등봉", "일봉 눌림", "상승초입", "15분 되돌림", "15분 박스권 돌파", "파동끝 숏", "3파초입", "3파확정", "눌림목", "펌핑초기", "파동",
+SIGNAL_ORDER = ["하따봉", "급등봉", "일봉 눌림", "상승초입", "15분 되돌림", "15분 박스권 돌파", "파동끝 숏", "세션VWAP 상단 숏", "3파초입", "3파확정", "눌림목", "펌핑초기", "파동",
                 "크립토 모멘텀 눌림목/이탈", "세력 이탈", "하락 CHoCH", "하락전환"]
 PULLBACK_STAGES = ("타점", "대기")   # 그 외 stage는 시그널별로 따로 표기한다
 DISPLAY_GROUP = {"MSS": "눌림목", "풀백": "눌림목"}   # MSS는 눌림목 칸에 태그로 표시
@@ -174,6 +174,7 @@ ALWAYS_TITLES = {"big_bar": "🧨 <b>하따봉</b>", "spike_bar": "🚀 <b>급�
                  "vwap_onset:🌱돌파되돌림": "🌱 <b>15분 되돌림</b>",
                  "box_breakout": "📦 <b>15분 박스권 돌파</b>",   # 12-11
                  "wave_short": "📉 <b>파동끝 숏</b>",      # 12-07
+                 "vwap_top_short": "📉 <b>세션VWAP 상단 숏</b>",   # 12-25
                  "wave3_onset": "3️⃣ <b>3파 초입</b>",
                  "wave3_confirm": "3️⃣ <b>3파 확정</b>",
                  "whale_exit": "🚨 <b>세력 이탈</b>",
@@ -767,6 +768,15 @@ def _event_line(e, url: str, name: str, kind: str) -> str:
         if d.get("oi_div"):
             # 12-12 — 1.13 닿은 때 OI(USD)가 첫 고점 때보다 낮음
             tags.append(f"OI 다이버(첫 고점 대비 {_pct(d['oi_chg'])})")
+    if e.signal == "vwap_top_short":
+        # 📉 세션VWAP 상단 숏(12-25 · SKYAI) — 펌핑 · 1h 단기선 터치/하방돌파 시각 · 상단(지금 가격 대비) · 손절·목표 · 직전 고점
+        arm, bar = (pd.Timestamp(x).tz_convert("Asia/Seoul") for x in (d["arm_time"], e.bar_time))
+        at = f"{arm:%H}시" if arm.date() == bar.date() else f"{arm:%m-%d %H}시"
+        tags.append(f"10일 {_pct(d['pump'])} 펌핑")
+        tags.append(f"1h 단기선 {'하방돌파' if d['arm_kind'] == '돌파' else '터치'}({at})")
+        tags.append(f"세션VWAP 상단 {_fmt_price(d['vwap_top'])} 터치(지금 {_pct(e.price / d['vwap_top'] - 1)})")
+        tags.append(f"🎯목표 {_fmt_price(e.price * 0.85)}(-15%) · 손절 {_fmt_price(e.price * 1.10)}(+10%) · "
+                    f"직전 고점 {_fmt_price(d['peak'])}({_pct(d['peak'] / e.price - 1)})")
     if e.signal == "box_breakout":
         # 📦 15분 박스권 돌파(12-11) — 박스(길이·폭) · 돌파 봉(박스 상단 대비 · 거래량) · 눌림 진입(박스 상단) · 손절(박스 중간) · 목표(상단+박스 높이 ×2)
         if d.get("star"):
@@ -930,11 +940,11 @@ def _event_line(e, url: str, name: str, kind: str) -> str:
         if d.get("stage") in PULLBACK_STAGES:
             # 눌림목 — 타점(밴드 터치)과 대기(밴드 위)를 한눈에 구분
             tags.append("🎯타점" if d["stage"] == "타점" else "대기")
-        if e.signal in ("wave_short", "box_breakout"):
+        if e.signal in ("wave_short", "box_breakout", "vwap_top_short"):
             day = _daily_gain(d)
             if day is not None:
                 tags.append(f"24h {_pct(day)}")
-        if e.signal in ("spike_bar", "vwap_onset", "wave_short", "box_breakout"):
+        if e.signal in ("spike_bar", "vwap_onset", "wave_short", "box_breakout", "vwap_top_short"):
             tv = _turnover_tag(d)
             if tv:
                 tags.append(tv)

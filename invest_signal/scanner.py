@@ -19,7 +19,7 @@ import requests
 
 from . import config as cfg_mod
 from . import data_binance, data_community, data_etf, data_qp, indicators, notify
-from .signals import (SignalEvent, box_breakout, choch_warn, daily_dip, fire2, leader_break, spike_bar, vwap_onset, wave_short,
+from .signals import (SignalEvent, box_breakout, choch_warn, vwap_top_short, daily_dip, fire2, leader_break, spike_bar, vwap_onset, wave_short,
                       wave3_onset,
                       whale_exit)
 from . import sent_log
@@ -1178,6 +1178,38 @@ def _scan_box_breakout(cfg: dict, frames15: dict, frames4h: dict | None, ticker:
     return out
 
 
+def _scan_vwap_top_short(cfg: dict, frames15: dict, ticker: dict | None, log=print) -> list:
+    """📉 세션VWAP 상단 숏(12-25 · SKYAI) — 펌핑 코인(10일 저점 → 72h 고점 +120%)이 1h 단기 수트(22×3) 상승선을
+    건드린(터치·하방 돌파) 뒤 24h 안에 반등해 세션 VWAP 상단(+1σ)에 처음 닿은 순간."""
+    s = (cfg.get("signal") or {}).get("vwap_top_short") or {}
+    if not s.get("enabled", False) or not frames15:
+        return []
+    mp = s.get("min_pump", 1.2)
+    p = vwap_top_short.Params(
+        st=tuple(s.get("st", (22, 3.0))),
+        arm_bars=int(s.get("arm_bars", 24)),
+        min_pump=None if mp is None else float(mp),
+        grace_bars=int(s.get("grace_bars", 4)),
+        min_turnover_usd=float(s.get("min_turnover_usd", 1_500_000)),
+    )
+    out, thin = [], 0
+    for sym, df in frames15.items():
+        for ev in vwap_top_short.detect(df, sym, p):
+            stat = (ticker or {}).get(sym) or {}
+            turn = stat.get("quote_volume")
+            if turn is not None and turn < p.min_turnover_usd:
+                thin += 1
+                continue
+            if turn is not None:
+                ev.detail["turnover_24h"] = turn
+            if stat.get("change_pct") is not None:
+                ev.detail["gain_24h"] = stat["change_pct"]
+            out.append(ev)
+    if out or thin:
+        log(f"[binance] 📉 세션VWAP 상단 숏 {len(out)}건" + (f" · 거래대금 하한 미달 {thin}건 제외" if thin else ""))
+    return out
+
+
 def _scan_wave_short(cfg: dict, frames15: dict, ticker: dict | None, log=print, source: str | None = None) -> list:
     """📉 파동끝 숏(12-07) — C파 시작→첫 고점 뒤 0.382 근처 되돌림 · 다시 올라 역피보 1.13에 닿은 봉(하락 다이버)."""
     s = (cfg.get("signal") or {}).get("wave_short") or {}
@@ -1602,6 +1634,8 @@ def scan_crypto(cfg: dict, detectors, log=print, intrabar: bool = False,
             need15 = max(need15, SHORT15 if track10_on else spike_bar.KLINE_LIMIT)
         if (scfg.get("big_bar") or {}).get("enabled", False):
             need15 = max(need15, SHORT15)                   # 🧨 하따봉 — 거래량 평균(96봉)까지
+        if (scfg.get("vwap_top_short") or {}).get("enabled", False):
+            need15 = max(need15, vwap_top_short.KLINE_LIMIT)   # 📉 10일 저점까지(12-25)
         if (scfg.get("vwap_onset") or {}).get("enabled", False):
             # 상승초입은 MA960을 봐야 해서 훨씬 길다 — 둘 중 긴 쪽에 맞춰
             # 한 번만 받는다(요청 수는 그대로, 페이로드만 커진다).
@@ -1626,6 +1660,7 @@ def scan_crypto(cfg: dict, detectors, log=print, intrabar: bool = False,
             intrabar=intrabar, frames15=frames15)
         leader_events = (spike_events + vo_events + leader_events
                          + _scan_wave_short(cfg, frames15, ticker, log, source)
+                         + _scan_vwap_top_short(cfg, frames15, ticker, log)
                          + _scan_box_breakout(cfg, frames15, frames, ticker, log)
                          + _scan_wave3(cfg, source, symbols, ticker, workers, log)
                          + _scan_daily_dip(cfg, source, state, spike_events, ticker, workers, log))
@@ -2049,7 +2084,7 @@ def _collapse(events: list) -> list:
     return list(best.values())
 
 
-ONSET_ONLY_KEEP = {"vwap_onset", "fire2", "wave_short", "box_breakout"}
+ONSET_ONLY_KEEP = {"vwap_onset", "fire2", "wave_short", "box_breakout", "vwap_top_short"}
 
 
 def _onset_only_cfg(cfg: dict) -> dict:
