@@ -77,19 +77,29 @@ def top_watch(frames15: dict, params: Params = Params()) -> dict[str, dict]:
 
 
 def _touches(df15: pd.DataFrame, params: Params) -> list[dict]:
-    """처음부터 차례로 arm → 첫 상단 터치를 모은다. pos = 닿은 것이 확인된 15m봉 위치(df15 기준)."""
+    return _walk(df15, params)[0]
+
+
+def waiting(df15: pd.DataFrame, params: Params = Params()) -> bool:
+    """상승선을 건드려 놓고 아직 상단에 안 닿은 상태인가 — 다음 전체 스캔 전까지 닿으면 바로 자리가 되는 코인."""
+    return _walk(df15, params)[1]
+
+
+def _walk(df15: pd.DataFrame, params: Params) -> tuple[list[dict], bool]:
+    """처음부터 차례로 arm → 첫 상단 터치를 모은다. pos = 닿은 것이 확인된 15m봉 위치(df15 기준).
+    둘째 값은 끝까지 갔을 때 상단 터치를 기다리는 arm이 남아 있는지."""
     if df15 is None or not len(df15) or "Volume" not in df15:
-        return []
+        return [], False
     skip = int((df15.index < df15.index[0].ceil("h")).sum())       # 앞쪽 잘린 1h봉은 버린다
     q = df15.iloc[skip:]
     if not len(q):
-        return []
+        return [], False
     hour = q.index.floor("h")
     g = q.groupby(hour, sort=False)
     h1 = g.agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"})
     n = len(h1)
     if n < params.min_bars + 1:
-        return []
+        return [], False
     # 15m봉이 끝날 때마다의 진행 중 1h봉
     r_hi, r_lo = g["High"].cummax().to_numpy(float), g["Low"].cummin().to_numpy(float)
     r_v, r_c = g["Volume"].cumsum().to_numpy(float), q["Close"].to_numpy(float)
@@ -129,7 +139,7 @@ def _touches(df15: pd.DataFrame, params: Params) -> list[dict]:
                     used = True
         if d[k - 1] > 0 and lo[k] <= ln[k - 1]:          # 상승선 터치(상승 유지) 또는 하방 돌파(하락 전환)
             arm, kind, used = k, ("돌파" if d[k] < 0 else "터치"), False
-    return out
+    return out, bool(not used and n - 1 - arm <= params.arm_bars)
 
 
 def detect(df15: pd.DataFrame, symbol: str, params: Params = Params()) -> list[SignalEvent]:

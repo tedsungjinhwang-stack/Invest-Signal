@@ -1233,7 +1233,9 @@ def _scan_vwap_top_short(cfg: dict, frames15: dict, ticker: dict | None, log=pri
         return []
     p = _vwap_top_params(s)
     watch = {k: {**v, "last": v["last"].isoformat()} for k, v in vwap_top_short.top_watch(frames15, p).items()}
-    if state is not None:
+    if state is not None:                                       # wait = 상단 터치만 남은 코인 — watch는 이것만 본다
+        for k, v in watch.items():
+            v["wait"] = vwap_top_short.waiting(frames15[k], p)
         state.vwap_watch = {"ts": datetime.now(timezone.utc).isoformat(), "source": source, "watch": watch}
     return _vwap_top_events(watch, frames15, p, ticker, state, log)
 
@@ -2142,21 +2144,35 @@ def run_watch(config_path: str, state_path: str, dry_run: bool = False, log=prin
     if not s.get("enabled", False) or not watch or not source or age_h > WATCH_MAX_AGE_H:
         log(f"[watch] 건너뜀 — 감시 {len(watch)}종 · 목록 나이 {min(age_h, 9999):.1f}h")
         return 0
-    p, state = _vwap_top_params(s), AlertState(state_path)
+    p = _vwap_top_params(s)
+    # 데이터 아끼기(12-25 요청): 단기선을 건드려 놓고 상단 터치만 남은 코인만 · 세션 첫 2시간은 신호가 없으니 안 받는다
+    # · 연결 재사용 · 전 종목 티커는 보낼 게 있을 때만. 한 번에 ~0.05MB(전체 스캔 ~1.8MB)
+    todo = [k for k, v in watch.items() if v.get("wait", True)]
+    if now.hour < p.min_session_bars or not todo:
+        log(f"[watch] 볼 코인 없음 — 감시 {len(watch)}종 중 대기 {len(todo)}종" + (" · 세션 초반" if todo else ""))
+        return 0
+    state, tls = AlertState(state_path), threading.local()
 
     def grab(sym):
+        if not hasattr(tls, "s"):
+            tls.s = requests.Session()
         try:
-            with requests.Session() as x:
-                return sym, data_binance.klines(x, sym, source, "15m", limit=vwap_top_short.KLINE_LIMIT, include_live=True)
+            return sym, data_binance.klines(tls.s, sym, source, "15m", limit=vwap_top_short.KLINE_LIMIT, include_live=True)
         except Exception as e:                  # noqa: BLE001 — 한 종목 실패가 나머지를 막지 않게
             return sym, data_binance._safe(e)
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=int((cfg.get("crypto") or {}).get("fetch_workers", 6))) as ex:
-        got = dict(ex.map(grab, watch))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+        got = dict(ex.map(grab, todo))
     frames = {k: v for k, v in got.items() if isinstance(v, pd.DataFrame) and len(v)}
     if not frames:
         log(f"[watch] 캔들을 하나도 못 받음: {next(iter(got.values()))}")
         return 1
+    fresh = lambda es: [e for e in es if state.is_new(e.dedup_key)]     # noqa: E731
+    sub = {k: watch[k] for k in frames}
+    evs = fresh(_vwap_top_events(sub, frames, p, None, state, lambda *a: None))
+    log(f"[watch] 감시 {len(watch)}종 중 대기 {len(todo)}종 확인 · 새 자리 {len(evs)}건")
+    if not evs:
+        return 0
     with requests.Session() as x:
         ticker = _crypto_ticker(x, source, log)
     if ticker:                                  # 🔥 지금 순위 — TOP5는 감시 목록 안에 있으니 목록끼리 다시 매긴다
@@ -2164,10 +2180,9 @@ def run_watch(config_path: str, state_path: str, dry_run: bool = False, log=prin
                        key=lambda k: -ticker[k]["change_pct"])
         for k, v in watch.items():
             v["now"] = order.index(k) + 1 if k in order[:p.top_n] else None
-    evs = [e for e in _vwap_top_events(watch, frames, p, ticker, state, log) if state.is_new(e.dedup_key)]
-    log(f"[watch] 감시 {len(frames)}/{len(watch)}종 확인 · 새 자리 {len(evs)}건")
-    if not evs:
-        return 0
+        evs = fresh(_vwap_top_events({e.symbol: watch[e.symbol] for e in evs}, frames, p, ticker, state, log))
+        if not evs:
+            return 0
     msg = notify.format_events(evs, [], {}, title="📉 <b>세션VWAP 상단 숏</b>")
     if dry_run:
         log("[dry-run] 발송 생략 — 메시지 미리보기:")

@@ -42,6 +42,9 @@ def test_pick_mode_old_cron_and_delays():
     assert pm.pick(_t(9, 32), _t(9, 31)) == "watch"                        # 방금 전체가 끝났으면 다시 안 돈다
 
 
+NOON = _t(12, 0)                          # 세션 초반(00~02 UTC)이 아닌 시각
+
+
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     df = _frame()
@@ -55,15 +58,15 @@ def env(tmp_path, monkeypatch):
     cfg, st = tmp_path / "config.yaml", tmp_path / "alerts_state.json"
     cfg.write_text("signal:\n  vwap_top_short:\n    enabled: true\n")
     top = {"rank": 1, "gain": 0.5, "now": None, "last": (x["bar"] - pd.Timedelta(hours=5)).isoformat()}
-    scanner._save_vwap_watch(str(st), {"ts": datetime.now(timezone.utc).isoformat(), "source": "fapi", "watch": {"XUSDT": top}})
+    scanner._save_vwap_watch(str(st), {"ts": NOON.isoformat(), "source": "fapi", "watch": {"XUSDT": top}})
     return str(cfg), str(st), sent, x
 
 
 def test_watch_sends_once(env):
     cfg, st, sent, x = env
-    assert scanner.run_watch(cfg, st, log=lambda *a: None) == 0
+    assert scanner.run_watch(cfg, st, log=lambda *a: None, now=NOON) == 0
     assert len(sent) == 1 and "세션VWAP 상단" in sent[0] and "🔥지금 상승률 1위" in sent[0]
-    assert scanner.run_watch(cfg, st, log=lambda *a: None) == 0 and len(sent) == 1      # 같은 자리는 한 번만
+    assert scanner.run_watch(cfg, st, log=lambda *a: None, now=NOON) == 0 and len(sent) == 1      # 같은 자리는 한 번만
     assert json.loads((open(st.replace("alerts_state.json", "sent_log.jsonl")).readlines())[-1])["mode"] == "watch"
 
 
@@ -73,18 +76,38 @@ def test_same_trend_touch_not_sent_again_at_other_bar(env):
     s = AlertState(st)
     s.mark(f"XUSDT|{vt.NAME}|{(x['arm'] + pd.Timedelta(hours=1)).isoformat()}|{vt.STAGE}")
     s.save()
-    assert scanner.run_watch(cfg, st, log=lambda *a: None) == 0 and sent == []
+    assert scanner.run_watch(cfg, st, log=lambda *a: None, now=NOON) == 0 and sent == []
     s = AlertState(st)
     s._alerts = {f"XUSDT|{vt.NAME}|{x['arm'].isoformat()}|{vt.STAGE}": datetime.now(timezone.utc).isoformat()}
     s.save()                                                               # 그 전 추세선 터치 때 보낸 것이면 새로 낸다
-    assert scanner.run_watch(cfg, st, log=lambda *a: None) == 0 and len(sent) == 1
+    assert scanner.run_watch(cfg, st, log=lambda *a: None, now=NOON) == 0 and len(sent) == 1
+
+
+def test_watch_only_fetches_waiting_coins(env, monkeypatch):
+    """상단 터치만 남은 코인만 받고, 보낼 게 없으면 전 종목 티커도 안 받는다. 세션 첫 2시간은 아무것도 안 받는다."""
+    cfg, st, sent, x = env
+    full = _frame().assign(QuoteVolume=1e6)
+    before = full.iloc[:x["pos"]]                                          # 닿기 직전
+    assert vt.waiting(before) and not vt.waiting(full.iloc[:x["pos"] + 1])
+    calls = []
+    monkeypatch.setattr(data_binance, "klines", lambda s, sym, *a, **k: calls.append(sym) or before)
+    monkeypatch.setattr(data_binance, "ticker_24h", lambda *a: calls.append("티커") or {})
+    d = json.load(open(scanner._vwap_watch_path(st)))
+    d["watch"] = {"XUSDT": {**d["watch"]["XUSDT"], "wait": True}, "ZUSDT": {**d["watch"]["XUSDT"], "wait": False}}
+    d["ts"] = _t(8, 0).isoformat()
+    scanner._save_vwap_watch(st, d)
+    assert scanner.run_watch(cfg, st, log=lambda *a: None, now=_t(8, 5)) == 0
+    assert calls == ["XUSDT"] and sent == []
+    d["ts"] = _t(1, 0).isoformat()
+    scanner._save_vwap_watch(st, d)
+    assert scanner.run_watch(cfg, st, log=lambda *a: None, now=_t(1, 5)) == 0 and calls == ["XUSDT"]
 
 
 def test_watch_skips_without_fresh_list_and_retries_on_send_failure(env, monkeypatch):
     cfg, st, sent, _ = env
-    later = datetime.now(timezone.utc) + timedelta(hours=5)
+    later = NOON + timedelta(hours=5)
     assert scanner.run_watch(cfg, st, log=lambda *a: None, now=later) == 0 and sent == []
     monkeypatch.setattr(notify, "send_telegram", lambda m, log=print: False)
-    assert scanner.run_watch(cfg, st, log=lambda *a: None) == 1
+    assert scanner.run_watch(cfg, st, log=lambda *a: None, now=NOON) == 1
     monkeypatch.setattr(notify, "send_telegram", lambda m, log=print: sent.append(m) or True)
-    assert scanner.run_watch(cfg, st, log=lambda *a: None) == 0 and len(sent) == 1
+    assert scanner.run_watch(cfg, st, log=lambda *a: None, now=NOON) == 0 and len(sent) == 1
