@@ -772,7 +772,13 @@ def _event_line(e, url: str, name: str, kind: str) -> str:
         # 📉 세션VWAP 상단 숏(12-25 · SKYAI) — 펌핑 · 1h 단기선 터치/하방돌파 시각 · 상단(지금 가격 대비) · 손절·목표 · 직전 고점
         arm, bar = (pd.Timestamp(x).tz_convert("Asia/Seoul") for x in (d["arm_time"], e.bar_time))
         at = f"{arm:%H}시" if arm.date() == bar.date() else f"{arm:%m-%d %H}시"
-        tags.append(f"10일 {_pct(d['pump'])} 펌핑")
+        if d.get("star"):
+            tags.append(f"⭐10일 {_pct(d['pump'])} 펌핑")
+        if d.get("top_now"):
+            tags.append(f"🔥지금 상승률 {d['top_now']}위")
+        elif d.get("top_last"):
+            ago = (e.bar_time - pd.Timestamp(d["top_last"])).total_seconds() / 3600
+            tags.append(f"👀상승률 {d['top_rank']}위였던 코인({max(0, ago):.0f}시간 전까지 TOP5 · 그때 {_pct(d['top_gain'])})")
         tags.append(f"1h 단기선 {'하방돌파' if d['arm_kind'] == '돌파' else '터치'}({at})")
         tags.append(f"세션VWAP 상단 {_fmt_price(d['vwap_top'])} 터치(지금 {_pct(e.price / d['vwap_top'] - 1)})")
         tags.append(f"🎯목표 {_fmt_price(e.price * 0.85)}(-15%) · 손절 {_fmt_price(e.price * 1.10)}(+10%) · "

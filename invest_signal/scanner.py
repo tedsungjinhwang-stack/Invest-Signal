@@ -1179,13 +1179,17 @@ def _scan_box_breakout(cfg: dict, frames15: dict, frames4h: dict | None, ticker:
 
 
 def _scan_vwap_top_short(cfg: dict, frames15: dict, ticker: dict | None, log=print) -> list:
-    """📉 세션VWAP 상단 숏(12-25 · SKYAI) — 펌핑 코인(10일 저점 → 72h 고점 +120%)이 1h 단기 수트(22×3) 상승선을
-    건드린(터치·하방 돌파) 뒤 24h 안에 반등해 세션 VWAP 상단(+1σ)에 처음 닿은 순간."""
+    """📉 세션VWAP 상단 숏(12-25 · SKYAI) — 모멘텀 감시 목록(최근 3일 안에 24h 상승률 TOP5였던 코인)이 1h 단기 수트(22×3)
+    상승선을 건드린(터치·하방 돌파) 뒤 24h 안에 반등해 세션 VWAP 상단(+1σ)에 처음 닿은 순간. ⭐ = 10일 저점 대비 +120%."""
     s = (cfg.get("signal") or {}).get("vwap_top_short") or {}
     if not s.get("enabled", False) or not frames15:
         return []
-    mp = s.get("min_pump", 1.2)
+    mp = s.get("min_pump")
     p = vwap_top_short.Params(
+        top_n=int(s.get("top_n", 5)),
+        top_days=float(s.get("top_days", 3)),
+        top_min_turnover_usd=float(s.get("top_min_turnover_usd", 8_000_000)),
+        star_pump=float(s.get("star_pump", 1.2)),
         st=tuple(s.get("st", (22, 3.0))),
         arm_bars=int(s.get("arm_bars", 24)),
         min_pump=None if mp is None else float(mp),
@@ -1193,8 +1197,11 @@ def _scan_vwap_top_short(cfg: dict, frames15: dict, ticker: dict | None, log=pri
         min_turnover_usd=float(s.get("min_turnover_usd", 1_500_000)),
     )
     out, thin = [], 0
-    for sym, df in frames15.items():
-        for ev in vwap_top_short.detect(df, sym, p):
+    watch = vwap_top_short.top_watch(frames15, p)
+    for sym, top in watch.items():
+        for ev in vwap_top_short.detect(frames15[sym], sym, p):
+            ev.detail.update(top_rank=top["rank"], top_gain=top["gain"], top_now=top["now"],
+                             top_last=top["last"].isoformat())
             stat = (ticker or {}).get(sym) or {}
             turn = stat.get("quote_volume")
             if turn is not None and turn < p.min_turnover_usd:
@@ -1205,8 +1212,9 @@ def _scan_vwap_top_short(cfg: dict, frames15: dict, ticker: dict | None, log=pri
             if stat.get("change_pct") is not None:
                 ev.detail["gain_24h"] = stat["change_pct"]
             out.append(ev)
+    out.sort(key=lambda e: not e.detail["star"])                # ⭐ 먼저
     if out or thin:
-        log(f"[binance] 📉 세션VWAP 상단 숏 {len(out)}건" + (f" · 거래대금 하한 미달 {thin}건 제외" if thin else ""))
+        log(f"[binance] 📉 세션VWAP 상단 숏 {len(out)}건(⭐ {sum(e.detail['star'] for e in out)} · 감시 {len(watch)}종)" + (f" · 거래대금 하한 미달 {thin}건 제외" if thin else ""))
     return out
 
 
