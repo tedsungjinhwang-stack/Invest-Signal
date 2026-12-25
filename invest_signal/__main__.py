@@ -50,6 +50,8 @@ def main(argv=None) -> int:
                    help="진행 중 봉을 포함해 인트라바 판정 가능한 시그널만 스캔 (크립토 전용)")
     p.add_argument("--onset-only", action="store_true",
                    help="🟢상승초입(💥 되돌림·3파 확정)만 스캔 — 30분 스캔용(11-28)")
+    p.add_argument("--watch", action="store_true",
+                   help="감시 중인 코인의 📉 세션VWAP 상단 숏만 가볍게 확인 — 전체 스캔 사이 5분마다(12-25)")
     p.add_argument("--history", nargs="?", type=int, const=5, default=None,
                    metavar="N", help="스캔 대신 최근 발송 알림 N건 출력 (기본 5)")
     p.add_argument("--raw", action="store_true", help="--history에서 HTML 태그 그대로")
@@ -62,6 +64,8 @@ def main(argv=None) -> int:
         from . import data_binance
         n = data_binance.load_cache(args.kline_cache)
         print(f"[cache] 캔들 캐시 {n}개 불러옴 — {args.kline_cache}")
+    if args.watch:                              # 캐시는 읽기만 — 저장은 전체 스캔이 한다
+        return scanner.run_watch(args.config, args.state, dry_run=args.dry_run)
     try:
         return scanner.run(args.config, args.state, only=args.only,
                            dry_run=args.dry_run, intrabar=args.intrabar, onset_only=args.onset_only)

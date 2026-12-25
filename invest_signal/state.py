@@ -199,6 +199,17 @@ class AlertState:
         cut = ((now or datetime.now(timezone.utc)) - timedelta(days=days)).isoformat()
         return {s: dict(v) for s, v in self._pool.items() if v.get("t", "") >= cut}
 
+    def alert_bars(self, symbol: str, signal: str) -> list[datetime]:
+        """이 종목·시그널로 보낸 알림들의 봉 시각(alerts 키의 셋째 칸)."""
+        head, out = f"{symbol}|{signal}|", []
+        for k in self._alerts:
+            if k.startswith(head):
+                try:
+                    out.append(datetime.fromisoformat(k.split("|")[2]))
+                except ValueError:
+                    continue
+        return out
+
     def is_new(self, key: str) -> bool:
         return key not in self._alerts
 

@@ -9,10 +9,12 @@ GitHub Actions에서 런이 빨갛게 떠서 문제를 바로 알 수 있게 한
 import collections
 import concurrent.futures
 import dataclasses
+import json
 import re
 import functools
 import os
 import threading
+from datetime import datetime, timezone
 
 import pandas as pd
 import requests
@@ -1178,14 +1180,9 @@ def _scan_box_breakout(cfg: dict, frames15: dict, frames4h: dict | None, ticker:
     return out
 
 
-def _scan_vwap_top_short(cfg: dict, frames15: dict, ticker: dict | None, log=print) -> list:
-    """📉 세션VWAP 상단 숏(12-25 · SKYAI) — 모멘텀 감시 목록(최근 3일 안에 24h 상승률 TOP5였던 코인)이 1h 단기 수트(22×3)
-    상승선을 건드린(터치·하방 돌파) 뒤 24h 안에 반등해 세션 VWAP 상단(+1σ)에 처음 닿은 순간. ⭐ = 10일 저점 대비 +120%."""
-    s = (cfg.get("signal") or {}).get("vwap_top_short") or {}
-    if not s.get("enabled", False) or not frames15:
-        return []
+def _vwap_top_params(s: dict) -> vwap_top_short.Params:
     mp = s.get("min_pump")
-    p = vwap_top_short.Params(
+    return vwap_top_short.Params(
         top_n=int(s.get("top_n", 5)),
         top_days=float(s.get("top_days", 3)),
         top_min_turnover_usd=float(s.get("top_min_turnover_usd", 8_000_000)),
@@ -1196,12 +1193,19 @@ def _scan_vwap_top_short(cfg: dict, frames15: dict, ticker: dict | None, log=pri
         grace_bars=int(s.get("grace_bars", 4)),
         min_turnover_usd=float(s.get("min_turnover_usd", 1_500_000)),
     )
+
+
+def _vwap_top_events(watch: dict, frames15: dict, p, ticker: dict | None, state=None, log=print) -> list:
+    """감시 목록 코인만 판정 — 전체 스캔과 watch(5분 확인)가 같이 쓴다. 같은 추세선 터치에서 이미 보낸 게 있으면
+    (진행 중 봉으로 먼저 보냈는데 봉이 끝나며 자리가 바뀐 경우) 다시 안 낸다."""
     out, thin = [], 0
-    watch = vwap_top_short.top_watch(frames15, p)
     for sym, top in watch.items():
-        for ev in vwap_top_short.detect(frames15[sym], sym, p):
-            ev.detail.update(top_rank=top["rank"], top_gain=top["gain"], top_now=top["now"],
-                             top_last=top["last"].isoformat())
+        for ev in vwap_top_short.detect(frames15.get(sym), sym, p):
+            arm = pd.Timestamp(ev.detail["arm_time"])
+            if state is not None and state.is_new(ev.dedup_key) and any(
+                    pd.Timestamp(b) > arm for b in state.alert_bars(sym, vwap_top_short.NAME)):
+                continue
+            ev.detail.update(top_rank=top["rank"], top_gain=top["gain"], top_now=top["now"], top_last=top["last"])
             stat = (ticker or {}).get(sym) or {}
             turn = stat.get("quote_volume")
             if turn is not None and turn < p.min_turnover_usd:
@@ -1214,8 +1218,24 @@ def _scan_vwap_top_short(cfg: dict, frames15: dict, ticker: dict | None, log=pri
             out.append(ev)
     out.sort(key=lambda e: not e.detail["star"])                # ⭐ 먼저
     if out or thin:
-        log(f"[binance] 📉 세션VWAP 상단 숏 {len(out)}건(⭐ {sum(e.detail['star'] for e in out)} · 감시 {len(watch)}종)" + (f" · 거래대금 하한 미달 {thin}건 제외" if thin else ""))
+        log(f"[binance] 📉 세션VWAP 상단 숏 {len(out)}건(⭐ {sum(e.detail['star'] for e in out)} · 감시 {len(watch)}종)"
+            + (f" · 거래대금 하한 미달 {thin}건 제외" if thin else ""))
     return out
+
+
+def _scan_vwap_top_short(cfg: dict, frames15: dict, ticker: dict | None, log=print, state=None,
+                         source: str | None = None) -> list:
+    """📉 세션VWAP 상단 숏(12-25 · SKYAI) — 모멘텀 감시 목록(최근 3일 안에 24h 상승률 TOP5였던 코인)이 1h 단기 수트(22×3)
+    상승선을 건드린(터치·하방 돌파) 뒤 24h 안에 반등해 세션 VWAP 상단(+1σ)에 처음 닿은 순간. ⭐ = 10일 저점 대비 +120%.
+    감시 목록은 state.vwap_watch에 얹어 run이 파일로 남긴다(5분마다 도는 run_watch가 읽는다)."""
+    s = (cfg.get("signal") or {}).get("vwap_top_short") or {}
+    if not s.get("enabled", False) or not frames15:
+        return []
+    p = _vwap_top_params(s)
+    watch = {k: {**v, "last": v["last"].isoformat()} for k, v in vwap_top_short.top_watch(frames15, p).items()}
+    if state is not None:
+        state.vwap_watch = {"ts": datetime.now(timezone.utc).isoformat(), "source": source, "watch": watch}
+    return _vwap_top_events(watch, frames15, p, ticker, state, log)
 
 
 def _scan_wave_short(cfg: dict, frames15: dict, ticker: dict | None, log=print, source: str | None = None) -> list:
@@ -1668,7 +1688,7 @@ def scan_crypto(cfg: dict, detectors, log=print, intrabar: bool = False,
             intrabar=intrabar, frames15=frames15)
         leader_events = (spike_events + vo_events + leader_events
                          + _scan_wave_short(cfg, frames15, ticker, log, source)
-                         + _scan_vwap_top_short(cfg, frames15, ticker, log)
+                         + _scan_vwap_top_short(cfg, frames15, ticker, log, state, source)
                          + _scan_box_breakout(cfg, frames15, frames, ticker, log)
                          + _scan_wave3(cfg, source, symbols, ticker, workers, log)
                          + _scan_daily_dip(cfg, source, state, spike_events, ticker, workers, log))
@@ -2092,6 +2112,77 @@ def _collapse(events: list) -> list:
     return list(best.values())
 
 
+def _vwap_watch_path(state_path: str) -> str:
+    return os.path.join(os.path.dirname(state_path) or ".", "vwap_watch.json")
+
+
+def _save_vwap_watch(state_path: str, data: dict) -> None:
+    path = _vwap_watch_path(state_path)
+    with open(f"{path}.tmp", "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1, sort_keys=True)
+    os.replace(f"{path}.tmp", path)
+
+
+WATCH_MAX_AGE_H = 3             # 감시 목록이 이보다 오래됐으면(전체 스캔이 멈춤) watch도 쉰다
+
+
+def run_watch(config_path: str, state_path: str, dry_run: bool = False, log=print, now=None) -> int:
+    """가벼운 확인(12-25 요청: "터치하면 바로") — 전체 스캔 사이 5분마다, 감시 목록 코인만 **진행 중인 15m봉까지** 받아
+    📉 세션VWAP 상단 숏을 판정하고 새로 닿은 것만 보낸다. 목록은 마지막 전체 스캔이 남긴 state/vwap_watch.json."""
+    cfg = cfg_mod.load(config_path)
+    s = (cfg.get("signal") or {}).get("vwap_top_short") or {}
+    now = now or datetime.now(timezone.utc)
+    try:
+        with open(_vwap_watch_path(state_path), encoding="utf-8") as f:
+            data = json.load(f)
+        age_h = (now - datetime.fromisoformat(data["ts"])).total_seconds() / 3600
+    except (OSError, ValueError, KeyError, TypeError):
+        data, age_h = {}, 1e9
+    watch, source = data.get("watch") or {}, data.get("source")
+    if not s.get("enabled", False) or not watch or not source or age_h > WATCH_MAX_AGE_H:
+        log(f"[watch] 건너뜀 — 감시 {len(watch)}종 · 목록 나이 {min(age_h, 9999):.1f}h")
+        return 0
+    p, state = _vwap_top_params(s), AlertState(state_path)
+
+    def grab(sym):
+        try:
+            with requests.Session() as x:
+                return sym, data_binance.klines(x, sym, source, "15m", limit=vwap_top_short.KLINE_LIMIT, include_live=True)
+        except Exception as e:                  # noqa: BLE001 — 한 종목 실패가 나머지를 막지 않게
+            return sym, data_binance._safe(e)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=int((cfg.get("crypto") or {}).get("fetch_workers", 6))) as ex:
+        got = dict(ex.map(grab, watch))
+    frames = {k: v for k, v in got.items() if isinstance(v, pd.DataFrame) and len(v)}
+    if not frames:
+        log(f"[watch] 캔들을 하나도 못 받음: {next(iter(got.values()))}")
+        return 1
+    with requests.Session() as x:
+        ticker = _crypto_ticker(x, source, log)
+    if ticker:                                  # 🔥 지금 순위 — TOP5는 감시 목록 안에 있으니 목록끼리 다시 매긴다
+        order = sorted((k for k in watch if (ticker.get(k) or {}).get("quote_volume", 0) >= p.top_min_turnover_usd),
+                       key=lambda k: -ticker[k]["change_pct"])
+        for k, v in watch.items():
+            v["now"] = order.index(k) + 1 if k in order[:p.top_n] else None
+    evs = [e for e in _vwap_top_events(watch, frames, p, ticker, state, log) if state.is_new(e.dedup_key)]
+    log(f"[watch] 감시 {len(frames)}/{len(watch)}종 확인 · 새 자리 {len(evs)}건")
+    if not evs:
+        return 0
+    msg = notify.format_events(evs, [], {}, title="📉 <b>세션VWAP 상단 숏</b>")
+    if dry_run:
+        log("[dry-run] 발송 생략 — 메시지 미리보기:")
+        log(msg)
+        return 0
+    if not notify.send_telegram(msg, log=log):
+        log("[telegram] 발송 실패/미설정 — 상태를 저장하지 않음(다음 확인에서 재시도)")
+        return 1
+    for e in evs:
+        state.mark(e.dedup_key)
+    state.save()
+    sent_log.append(sent_log.default_path(state_path), msg, mode="watch", counts={"crypto": len(evs)}, log=log)
+    return 0
+
+
 ONSET_ONLY_KEEP = {"vwap_onset", "fire2", "wave_short", "box_breakout", "vwap_top_short"}
 
 
@@ -2153,6 +2244,8 @@ def run(config_path: str, state_path: str, only: str | None = None,
     # 알림이 나갈 때만 저장하면 조용한 스캔에서 추적 창이 끊긴다.
     if not dry_run:
         state.save()
+        if getattr(state, "vwap_watch", None):
+            _save_vwap_watch(state_path, state.vwap_watch)
 
     def grp(ev):
         return yf_groups.get(ev.symbol, "etf")

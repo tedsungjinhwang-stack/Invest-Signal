@@ -1,4 +1,5 @@
-# 30분마다 스캔(11-28~, 외부 크론 :02·:32) — 실행 시각의 UTC 시(hour)를 보고 모드를 스스로 고른다.
+# 전체 스캔은 30분마다(11-28~), 그 사이 5분마다는 watch(12-25 — 감시 코인의 📉 세션VWAP 상단 숏만 1분 안에 가볍게).
+# 외부 크론은 5분마다 부르면 되고(30분마다만 불러도 예전처럼 전체로 돈다) 모드는 scripts/pick_mode.py가 스스로 고른다.
 # :30 이후 실행은 상승초입 전용(onset) — 💥 되돌림·3파 확정만. 정시 실행은 전과 같다.
 # (수동 실행 트리거: 11-27 Decodo 프록시 교체 확인)
 #
@@ -35,7 +36,7 @@ on:
       mode:
         description: "판정 모드 — auto면 UTC 시로 자동 선택"
         type: choice
-        options: [auto, close, intrabar, onset]
+        options: [auto, close, intrabar, onset, watch]
         default: auto
   push:
     branches: [claude/signal-alarm-feature-yo698c]
@@ -54,6 +55,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}     # 줄 서 있던 실행도 앞 실행이 남긴 최신 상태로(중복 알림 방지)
 
       - name: Check Telegram secrets
         env:
@@ -64,6 +67,17 @@ jobs:
             echo "::error::TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID 시크릿이 비어 있습니다. 레포 Settings → Secrets에 등록하세요." >&2
             exit 1
           fi
+
+      # 전체 스캔이냐 watch냐 — 마지막 전체 스캔 시각(state/vwap_watch.json)을 보고 고른다
+      - name: Pick mode
+        id: mode
+        env:
+          MODE_IN: ${{ inputs.mode }}          # type: choice라 정해진 값만 온다(push에선 빈 값)
+        run: |
+          MODE="${MODE_IN:-auto}"
+          if [ "$MODE" = "auto" ]; then MODE=$(python3 scripts/pick_mode.py state/vwap_watch.json); fi
+          echo "UTC $(date -u '+%Y-%m-%d %H:%M') · 모드 $MODE"
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-python@v5
         with:
@@ -87,9 +101,7 @@ jobs:
 
       - name: Run scan
         env:
-          # 입력값은 셸에 직접 보간하지 않고 환경변수로 받는다(스크립트 주입 방지).
-          # type: choice라 auto|close|intrabar 셋 중 하나이고, schedule/push에선 빈 값.
-          MODE_IN: ${{ inputs.mode }}
+          MODE: ${{ steps.mode.outputs.mode }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           # 미국 러너에서 fapi가 막히면 자동으로 현물 미러 폴백.
@@ -102,16 +114,10 @@ jobs:
           # 기본 GITHUB_TOKEN으로 충분 — 프라이빗으로 되돌리면 PAT를 등록.
           QP_GITHUB_TOKEN: ${{ secrets.QP_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
-          MODE="${MODE_IN:-auto}"
-          HOUR=$((10#$(date -u +%H)))          # 10# — "08"을 8진수로 읽지 않게
-          MIN=$((10#$(date -u +%M)))            # 11-28 30분 스캔 — :30 이후 실행은 늘 인트라바
-          if [ "$MODE" = "auto" ]; then
-            if [ "$MIN" -ge 30 ]; then MODE=onset
-            elif [ $((HOUR % 4)) -eq 0 ]; then MODE=close; else MODE=intrabar; fi
-          fi
-          echo "UTC $(date -u '+%Y-%m-%d %H:%M') · 모드 $MODE"
           if [ "$MODE" = "close" ]; then
             python -m invest_signal --state state/alerts_state.json --kline-cache .kline_cache/klines.pkl.gz
+          elif [ "$MODE" = "watch" ]; then
+            python -m invest_signal --state state/alerts_state.json --watch --kline-cache .kline_cache/klines.pkl.gz
           elif [ "$MODE" = "onset" ]; then
             python -m invest_signal --state state/alerts_state.json --onset-only --kline-cache .kline_cache/klines.pkl.gz
           else
@@ -119,7 +125,7 @@ jobs:
           fi
 
       - name: Save kline cache
-        if: always()
+        if: always() && steps.mode.outputs.mode != 'watch'    # watch는 읽기만 — 5분마다 쌓이면 캐시 한도(10GB)를 넘는다
         uses: actions/cache/save@v4
         with:
           path: .kline_cache
@@ -136,7 +142,7 @@ jobs:
             exit 0
           fi
           # 봇 소유 파일이므로 우리 버전이 항상 이긴다 — 충돌 시 리셋 후 재커밋
-          cp state/alerts_state.json /tmp/alerts_state.json
+          rm -rf /tmp/state && cp -r state /tmp/state
           git commit -m "chore: update alert state [skip ci]"
           BRANCH="${GITHUB_REF_NAME}"
           for i in 1 2 3 4; do
@@ -144,7 +150,7 @@ jobs:
             git rebase --abort 2>/dev/null || true
             git fetch origin "${BRANCH}"
             git reset --hard "origin/${BRANCH}"
-            cp /tmp/alerts_state.json state/alerts_state.json
+            cp -r /tmp/state/. state/
             git add state/
             git commit -m "chore: update alert state [skip ci]" || true
             sleep 3
