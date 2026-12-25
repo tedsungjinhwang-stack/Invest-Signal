@@ -1,270 +1,321 @@
 {
  "source": "fapi",
- "ts": "2026-12-25T10:58:30.470969+00:00",
+ "ts": "2026-12-25T11:32:06.879705+00:00",
  "watch": {
   "4USDT": {
    "gain": 0.3985902380635722,
-   "last": "2026-12-25T10:30:00+00:00",
-   "now": 1,
-   "rank": 1
+   "last": "2026-12-25T11:30:00+00:00",
+   "now": 2,
+   "rank": 1,
+   "wait": false
   },
   "AGTUSDT": {
    "gain": 0.2453868565878925,
    "last": "2026-12-24T06:00:00+00:00",
    "now": null,
-   "rank": 3
+   "rank": 3,
+   "wait": false
   },
   "BABYUSDT": {
    "gain": 0.19860627177700363,
    "last": "2026-12-24T14:30:00+00:00",
    "now": null,
-   "rank": 5
+   "rank": 5,
+   "wait": false
   },
   "BANKUSDT": {
    "gain": 0.39031078610603287,
    "last": "2026-12-23T01:30:00+00:00",
    "now": null,
-   "rank": 3
+   "rank": 3,
+   "wait": false
   },
   "BIRBUSDT": {
    "gain": 0.3122902945196968,
    "last": "2026-12-25T02:00:00+00:00",
    "now": null,
-   "rank": 1
+   "rank": 1,
+   "wait": false
   },
   "BMTUSDT": {
    "gain": 0.47772657450076794,
    "last": "2026-12-25T05:00:00+00:00",
    "now": null,
-   "rank": 1
+   "rank": 1,
+   "wait": false
   },
   "BTWUSDT": {
    "gain": 0.21599592460519612,
    "last": "2026-12-24T17:00:00+00:00",
    "now": null,
-   "rank": 5
+   "rank": 5,
+   "wait": false
   },
   "CATIUSDT": {
    "gain": 0.2992293382939146,
-   "last": "2026-12-25T10:30:00+00:00",
-   "now": 3,
-   "rank": 1
+   "last": "2026-12-25T11:30:00+00:00",
+   "now": 4,
+   "rank": 1,
+   "wait": false
   },
   "CLOUSDT": {
    "gain": 0.24724366041896362,
    "last": "2026-12-23T05:30:00+00:00",
    "now": null,
-   "rank": 4
+   "rank": 4,
+   "wait": false
   },
   "DIAUSDT": {
    "gain": 1.3444782168186422,
    "last": "2026-12-24T09:30:00+00:00",
    "now": null,
-   "rank": 1
+   "rank": 1,
+   "wait": false
   },
   "ESPORTSUSDT": {
    "gain": 0.422813801308745,
    "last": "2026-12-25T09:00:00+00:00",
    "now": null,
-   "rank": 1
+   "rank": 1,
+   "wait": true
   },
   "EVAAUSDT": {
    "gain": 0.18964737793851705,
-   "last": "2026-12-25T10:30:00+00:00",
+   "last": "2026-12-25T11:30:00+00:00",
    "now": 5,
-   "rank": 5
+   "rank": 5,
+   "wait": false
   },
   "FLUXUSDT": {
    "gain": 0.25557404326123123,
    "last": "2026-12-23T12:00:00+00:00",
    "now": null,
-   "rank": 4
+   "rank": 4,
+   "wait": false
   },
   "FRAXUSDT": {
    "gain": 0.1819050653074228,
    "last": "2026-12-25T06:30:00+00:00",
    "now": null,
-   "rank": 3
+   "rank": 3,
+   "wait": false
   },
   "GALAUSDT": {
    "gain": 0.23304562268803952,
    "last": "2026-12-25T01:30:00+00:00",
    "now": null,
-   "rank": 2
+   "rank": 2,
+   "wait": true
   },
   "GTCUSDT": {
-   "gain": 0.2608594926445036,
+   "gain": 0.2602980870789815,
    "last": "2026-12-22T12:00:00+00:00",
    "now": null,
-   "rank": 3
+   "rank": 3,
+   "wait": false
   },
   "GWEIUSDT": {
    "gain": 0.28775834658187605,
-   "last": "2026-12-25T10:30:00+00:00",
-   "now": 4,
-   "rank": 2
+   "last": "2026-12-25T11:30:00+00:00",
+   "now": 1,
+   "rank": 1,
+   "wait": false
   },
   "HOMEUSDT": {
    "gain": 0.3045668779457176,
    "last": "2026-12-24T12:30:00+00:00",
    "now": null,
-   "rank": 3
+   "rank": 3,
+   "wait": false
   },
   "INITUSDT": {
    "gain": 0.52991452991453,
    "last": "2026-12-23T18:30:00+00:00",
    "now": null,
-   "rank": 2
+   "rank": 2,
+   "wait": false
+  },
+  "JTOUSDT": {
+   "gain": 0.16846789574062293,
+   "last": "2026-12-25T11:00:00+00:00",
+   "now": null,
+   "rank": 5,
+   "wait": false
   },
   "KOMAUSDT": {
    "gain": 0.4360985419808947,
    "last": "2026-12-24T10:00:00+00:00",
    "now": null,
-   "rank": 2
+   "rank": 2,
+   "wait": false
   },
   "LAYERUSDT": {
    "gain": 0.23026899201891804,
    "last": "2026-12-22T14:30:00+00:00",
    "now": null,
-   "rank": 3
+   "rank": 3,
+   "wait": false
   },
   "MIRAUSDT": {
    "gain": 0.3156074362300041,
    "last": "2026-12-22T21:30:00+00:00",
    "now": null,
-   "rank": 2
+   "rank": 2,
+   "wait": false
   },
   "OUSDT": {
    "gain": 0.26425178147268413,
    "last": "2026-12-25T04:30:00+00:00",
    "now": null,
-   "rank": 2
+   "rank": 2,
+   "wait": false
   },
   "PLAYUSDT": {
    "gain": 0.20506675795960283,
    "last": "2026-12-25T07:30:00+00:00",
    "now": null,
-   "rank": 2
+   "rank": 2,
+   "wait": false
   },
   "PLUMEUSDT": {
    "gain": 0.17464788732394365,
    "last": "2026-12-24T16:00:00+00:00",
    "now": null,
-   "rank": 5
+   "rank": 5,
+   "wait": false
   },
   "POWERUSDT": {
    "gain": 0.33689469638739444,
    "last": "2026-12-22T21:00:00+00:00",
    "now": null,
-   "rank": 3
+   "rank": 3,
+   "wait": false
   },
   "POWRUSDT": {
    "gain": 0.19386227544910173,
    "last": "2026-12-25T04:30:00+00:00",
    "now": null,
-   "rank": 3
+   "rank": 3,
+   "wait": true
   },
   "PUMPUSDT": {
    "gain": 0.21141070730754197,
    "last": "2026-12-25T03:00:00+00:00",
    "now": null,
-   "rank": 3
+   "rank": 3,
+   "wait": false
   },
   "QUSDT": {
    "gain": 0.4656129859034601,
    "last": "2026-12-24T01:00:00+00:00",
    "now": null,
-   "rank": 2
+   "rank": 2,
+   "wait": false
   },
   "RIVERUSDT": {
    "gain": 0.25707934667053256,
    "last": "2026-12-23T18:30:00+00:00",
    "now": null,
-   "rank": 3
+   "rank": 3,
+   "wait": false
   },
   "RVNUSDT": {
    "gain": 0.16100581722649654,
    "last": "2026-12-24T04:00:00+00:00",
    "now": null,
-   "rank": 5
+   "rank": 5,
+   "wait": false
   },
   "SKYAIUSDT": {
    "gain": 1.9133473095737243,
    "last": "2026-12-23T10:00:00+00:00",
    "now": null,
-   "rank": 1
+   "rank": 1,
+   "wait": false
   },
   "STRKUSDT": {
    "gain": 0.23834960397863325,
    "last": "2026-12-25T06:00:00+00:00",
    "now": null,
-   "rank": 1
+   "rank": 1,
+   "wait": false
   },
   "SUPERUSDT": {
    "gain": 0.2939092675122843,
-   "last": "2026-12-25T10:30:00+00:00",
-   "now": 2,
-   "rank": 2
+   "last": "2026-12-25T11:30:00+00:00",
+   "now": 3,
+   "rank": 2,
+   "wait": true
   },
   "TACUSDT": {
    "gain": 0.18031088082901547,
    "last": "2026-12-24T23:30:00+00:00",
    "now": null,
-   "rank": 3
+   "rank": 3,
+   "wait": false
   },
   "TLMUSDT": {
    "gain": 0.2076519129782446,
    "last": "2026-12-24T00:30:00+00:00",
    "now": null,
-   "rank": 4
+   "rank": 4,
+   "wait": false
   },
   "TOSHIUSDT": {
    "gain": 0.25196850393700787,
    "last": "2026-12-24T07:00:00+00:00",
    "now": null,
-   "rank": 3
+   "rank": 3,
+   "wait": false
   },
   "TOWNSUSDT": {
    "gain": 0.5566409919218487,
    "last": "2026-12-23T21:30:00+00:00",
    "now": null,
-   "rank": 1
+   "rank": 1,
+   "wait": false
   },
   "VVVUSDT": {
    "gain": 0.12728342097979506,
    "last": "2026-12-24T02:00:00+00:00",
    "now": null,
-   "rank": 5
+   "rank": 5,
+   "wait": true
   },
   "WLFIUSDT": {
    "gain": 0.19328703703703698,
    "last": "2026-12-23T12:00:00+00:00",
    "now": null,
-   "rank": 5
+   "rank": 5,
+   "wait": false
   },
   "ZECUSDT": {
    "gain": 0.3117154811715481,
    "last": "2026-12-25T04:00:00+00:00",
    "now": null,
-   "rank": 3
+   "rank": 3,
+   "wait": false
   },
   "ZESTUSDT": {
    "gain": 0.24295010845986975,
    "last": "2026-12-23T04:00:00+00:00",
    "now": null,
-   "rank": 4
+   "rank": 4,
+   "wait": false
   },
   "ZILUSDT": {
    "gain": 0.4131567520625272,
    "last": "2026-12-24T16:30:00+00:00",
    "now": null,
-   "rank": 1
+   "rank": 1,
+   "wait": false
   },
   "龙虾USDT": {
    "gain": 0.8198307134220073,
    "last": "2026-12-23T12:30:00+00:00",
    "now": null,
-   "rank": 1
+   "rank": 1,
+   "wait": false
   }
  }
 }
