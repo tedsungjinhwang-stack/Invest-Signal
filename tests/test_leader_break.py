@@ -57,7 +57,7 @@ def test_detect_and_line():
     assert ev.bar_time == now and ev.price == 1.15 and ev.detail["triggers"] == [lb.BREAK] and ev.detail["align"] == "역배열"
     ev.detail.update(rank=2, gain_24h=0.31, turnover_24h=2.5e7)
     line = notify.event_line(ev)
-    assert "⚠️ · 🆕1h단기선돌파 · 🌱상승초기 · 2위 · " in line and line.endswith("24h +31% · $25M · 20선 위")
+    assert "⚠️ · 🆕1h단기선돌파 · 2위 · " in line and "상승초기" not in line and line.endswith("24h +31% · $25M · 20선 위")
     ev.detail.update(rank=None, watch_days=3, best_rank=1)
     ev.detail["align"] = "정배열"
     assert notify.event_line(ev).endswith("20선 위 · ↑정배열")

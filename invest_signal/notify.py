@@ -13,7 +13,7 @@ KST = ZoneInfo("Asia/Seoul")
 CHUNK = 3800             # 텔레그램 한도(4096)에 여유를 둔 분할 기준
 DIVIDER = "─" * 16
 BOARD_TITLE = "📈 <b>24h 상승률 TOP</b>"
-ALIGN_TAG = {"정배열": "↑정배열", "혼조": "↔혼조"}
+ALIGN_TAG = {"정배열": "↑정배열", "혼조": "↔혼조"}     # 역배열은 표시 없음(12-26 🌱상승초기 표시 삭제 요청)
 # 칸 순서와 머리 — 시그널 이름(NAME) → (이모지, 칸 이름)
 SECTIONS = {
     "early_pullback": ("🌱", "15분 되돌림"),
@@ -246,11 +246,10 @@ def _leader_tags(e) -> list[str]:
     """⚡ 모멘텀 — 🆕 사건 · 순위 · 수익률 · 15m 20선 위/아래 · 1h 배열. ⚠️ = 지금 TOP5(급락이 잦다)."""
     d = e.detail
     tags = ["⚠️"] if d.get("rank") else []
-    early = d.get("align") == "역배열"               # 역배열은 앞쪽 🌱상승초기로, 나머지 배열은 맨 뒤에
-    tags += ["🆕" + "·".join(d["triggers"]), "🌱상승초기" if early else "", _rank_tag(d)] + _short_returns(d) + _day_turn(d)
+    tags += ["🆕" + "·".join(d["triggers"]), _rank_tag(d)] + _short_returns(d) + _day_turn(d)
     if d.get("above_ma") is not None:
         tags.append(f"{d['ma_period']}선 위" if d["above_ma"] else f"🔻{d['ma_period']}선 아래")
-    return [x for x in tags + ["" if early else ALIGN_TAG.get(d.get("align"), "")] if x]
+    return [x for x in tags + [ALIGN_TAG.get(d.get("align"), "")] if x]
 
 
 TAGS = {"early_pullback": _early_tags, "mom_pullback": _mom_tags, "box_breakout": _box_tags, "leader_break": _leader_tags,
