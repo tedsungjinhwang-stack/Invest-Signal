@@ -1,8 +1,7 @@
 """시그널 모듈 — 시그널 하나당 파일 하나.
 
-새 시그널(예: 풀백)을 추가할 때는 uptrend_onset.py를 본떠서
-detect(df, symbol, params) -> SignalEvent | None 함수를 만들고
-scanner.SIGNAL_DETECTORS에 등록하면 된다.
+새 시그널은 box_breakout.py를 본떠 Params와 detect(df15, df4h, symbol, params) -> list[SignalEvent]를 만들고
+scanner.scan에 등록한 뒤 notify.SECTIONS·TAGS에 칸 이름과 줄 모양을 적는다.
 """
 
 from dataclasses import dataclass, field
@@ -15,7 +14,7 @@ class SignalEvent:
     """시그널 1건 — 어떤 종목의 어떤 봉에서 무슨 시그널이 떴는지."""
 
     symbol: str
-    signal: str                 # 예: "uptrend_onset"
+    signal: str                 # 예: "box_breakout"
     bar_time: pd.Timestamp      # 트리거 봉의 시작 시각(UTC)
     price: float                # 트리거 봉 종가
     detail: dict = field(default_factory=dict)

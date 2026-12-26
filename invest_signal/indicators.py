@@ -26,23 +26,6 @@ def alignment(df: pd.DataFrame, periods: tuple = (120, 240, 480)) -> str | None:
     return "혼조"
 
 
-def stacked_any(close: pd.Series, aligns) -> np.ndarray:
-    """봉마다 '정배열(짧은 MA > 긴 MA 순)'인지 — aligns는 (240, 480, 960) 하나 또는 그런 묶음 여럿(OR).
-
-    값이 없는(기간이 모자란) 봉은 False.
-    """
-    if aligns and not isinstance(aligns[0], (tuple, list)):
-        aligns = (aligns,)
-    out = np.zeros(len(close), bool)
-    for al in aligns:
-        ms = [close.rolling(int(k)).mean().to_numpy(float) for k in al]
-        ok = np.ones(len(close), bool)
-        for x, y in zip(ms, ms[1:]):
-            ok &= x > y             # NaN 비교는 False
-        out |= ok
-    return out
-
-
 def anchored_vwap(df: pd.DataFrame, period: str) -> pd.Series | None:
     """앵커드 VWAP — 기간 시작(UTC)마다 리셋. period: "Q"(분기) 또는 "M"(월).
 
@@ -60,48 +43,6 @@ def anchored_vwap(df: pd.DataFrame, period: str) -> pd.Series | None:
     pv = (tp * vol).groupby(p).cumsum()
     cv = vol.groupby(p).cumsum()
     return pv / cv.replace(0, np.nan)
-
-
-def anchored_vwap_bands(df: pd.DataFrame, period: str, mult: float = 1.0):
-    """앵커드 VWAP과 표준편차 밴드 — (vwap, lower, upper) 또는 None.
-
-    TradingView의 Anchored VWAP 밴드(Standard Deviation 모드)와 같은 식:
-      분산 = Σ(Vol×TP²)/Σ(Vol) − VWAP²,  밴드 = VWAP ± mult × √분산
-    기간 시작(UTC)마다 리셋되며 Volume이 없으면 None.
-    """
-    if "Volume" not in df.columns:
-        return None
-    vol = df["Volume"].fillna(0.0)
-    if not (vol > 0).any():
-        return None
-    tp = (df["High"] + df["Low"] + df["Close"]) / 3
-    idx = df.index.tz_convert(None) if df.index.tz is not None else df.index
-    p = idx.to_period(period)
-    cv = vol.groupby(p).cumsum().replace(0, np.nan)
-    vwap = (tp * vol).groupby(p).cumsum() / cv
-    var = (tp ** 2 * vol).groupby(p).cumsum() / cv - vwap ** 2
-    sd = np.sqrt(var.clip(lower=0))
-    return vwap, vwap - mult * sd, vwap + mult * sd
-
-
-def quarterly_vwap_bands(df: pd.DataFrame, mult: float = 1.0):
-    """분기 앵커드 VWAP 밴드 — (vwap, lower, upper)."""
-    return anchored_vwap_bands(df, "Q", mult)
-
-
-def quarterly_vwap(df: pd.DataFrame) -> pd.Series | None:
-    """분기 앵커드 VWAP (1/4/7/10월 1일 리셋)."""
-    return anchored_vwap(df, "Q")
-
-
-def monthly_vwap(df: pd.DataFrame) -> pd.Series | None:
-    """월간 앵커드 VWAP (매월 1일 리셋)."""
-    return anchored_vwap(df, "M")
-
-
-def weekly_vwap(df: pd.DataFrame) -> pd.Series | None:
-    """주간 앵커드 VWAP (매주 월요일 00:00 UTC 리셋)."""
-    return anchored_vwap(df, "W")
 
 
 def true_range(df: pd.DataFrame) -> pd.Series:
@@ -180,37 +121,6 @@ def supertrend_full(df: pd.DataFrame, period: int = 22,
         dirs[i] = trend
         lines[i] = lower if trend > 0 else upper
     return pd.DataFrame({"dir": dirs, "line": lines}, index=df.index)
-
-
-def supertrend(df: pd.DataFrame, period: int = 22,
-               mult: float = 3.0) -> pd.Series:
-    """수퍼트렌드 방향만 — +1 상승추세, −1 하락추세, ATR 미성립 구간은 NaN."""
-    return supertrend_full(df, period, mult)["dir"]
-
-
-def pct_since(close: pd.Series, delta: pd.Timedelta, at: int = -1) -> float | None:
-    """at 위치 종가의 delta 시간 전 대비 변화율. 구할 수 없으면 None.
-
-    봉 개수가 아니라 **인덱스 시각**으로 기준 봉을 찾는다. 크립토는 24시간이
-    정확히 4h봉 6개라 둘이 같지만, ETF·주식은 장 시간에만 봉이 생기고 빈
-    버킷은 버려지므로 6봉을 세면 실제로는 이삼일 전이 된다. 7일처럼 창이
-    길수록 그 어긋남이 커진다.
-
-    delta만큼 거슬러 올라간 시각 **이하의 가장 마지막 봉**을 기준으로 쓴다.
-    이력이 거기까지 닿지 않으면 None — 0으로 채우면 '변화 없음'과 구분이
-    안 돼서 알림에 거짓 정보가 실린다.
-    """
-    n = len(close)
-    i = at if at >= 0 else n + at
-    if i < 0 or i >= n:
-        return None
-    j = int(close.index.searchsorted(close.index[i] - delta, side="right")) - 1
-    if j < 0 or j >= n:
-        return None
-    a, b = close.iloc[j], close.iloc[i]
-    if pd.isna(a) or pd.isna(b) or float(a) == 0.0:
-        return None
-    return float(b) / float(a) - 1
 
 
 def pct_over(close: pd.Series, bars: int, at: int = -1) -> float | None:

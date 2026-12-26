@@ -1,33 +1,8 @@
-# 전체 스캔은 30분마다(11-28~), 그 사이 5분마다는 watch(12-25 — 감시 코인의 📉 세션VWAP 상단 숏만 1분 안에 가볍게).
-# 외부 크론은 5분마다 부르면 되고(30분마다만 불러도 예전처럼 전체로 돈다) 모드는 scripts/pick_mode.py가 스스로 고른다.
-# :30 이후 실행은 상승초입 전용(onset) — 💥 되돌림·3파 확정만. 정시 실행은 전과 같다.
-# (수동 실행 트리거: 11-27 Decodo 프록시 교체 확인)
+# 전 종목 스캔 → 텔레그램. 외부 크론(cron-job.org)이 5분마다 workflow_dispatch로 부른다. 모드는 scripts/pick_mode.py가 고른다:
+# 정각·30분은 전체(close·intrabar·onset), 그 사이는 watch(📉 세션VWAP 상단 숏만 가볍게). 자세한 건 README.
 #
-#   UTC 00/04/08/12/16/20시 (= KST 09/13/17/21/01/05) → 마감 스캔
-#     4h봉이 막 닫힌 시각. 전 시그널을 마감된 봉으로 판정한다.
-#   나머지 18개 시간                                  → 인트라바 스캔
-#     진행 중인 봉을 포함해 판정 — 신규 알림은 상승초입·눌림목·파동만이고
-#     알림에 ⏳진행봉 태그가 붙는다. 하락전환·MSS는 마감 스캔 전용.
-#     **추적(↳) 목록은 두 모드 모두 싣는다** — 조건이 깨진 항목을 마감까지
-#     최대 4시간 남겨 두지 않으려고, 매시간 최신 상태로 갱신한다.
-#   (크립토 모멘텀 눌림목/이탈은 15m봉이라 두 모드 모두에서 매번 돈다)
-#
-#   인트라바는 크립토 전용이다 — ETF·주식은 마감 스캔에서만 돈다.
-#
-# 실행은 외부 크론(cron-job.org)이 매시 정각에 workflow_dispatch를 호출해
-# 트리거한다 — 워크플로가 하나라서 URL 하나·스케줄 하나면 된다.
-#
-# **schedule 트리거는 쓰지 않는다.** 보험으로 켜 뒀더니 외부 크론과 겹쳐
-# 매시 알림이 두 번 나갔다: 외부 크론은 :02에 정확히 도는데, schedule은
-# 크론 시각보다 수십 분 밀려(관측 +17~175분, 중앙값 ~50분) :16~:58 사이
-# 아무 데나 떨어졌다. 두 실행이 서로 다른 봉 상태를 보니 dedup으로도 안
-# 걸러지고 각자 알림을 냈다. 외부 크론이 죽으면 알림이 끊기는 건 맞지만,
-# 그건 조용한 실패라 매시 중복 발송보다 낫다(README '크론 지연' 참고).
-#
-# 수동 실행: Actions 탭의 "Run workflow", 또는 외부 크론이 쓰는 것과 같은
-# workflow_dispatch API 호출. 둘 다 못 쓰는 환경(Actions 쓰기 권한이 없는
-# 통합 등)에서는 **이 파일을 수정해 푸시하면 아래 push 트리거로 즉시 1회
-# 실행된다** — 그래서 paths를 이 파일 하나로 좁혀 뒀다.
+# schedule 트리거는 쓰지 않는다 — 수십 분씩 밀리고 외부 크론과 겹쳐 알림이 두 번 나갔다.
+# 이 파일을 고쳐 푸시하면 즉시 한 번 돈다(paths를 이 파일 하나로 좁혀 뒀다).
 name: Signal Scan
 
 on:
@@ -110,19 +85,8 @@ jobs:
           #  - BINANCE_FAPI_BASE: fapi로 포워딩하는 비미국 리버스프록시 주소
           BINANCE_PROXY: ${{ secrets.BINANCE_PROXY }}
           BINANCE_FAPI_BASE: ${{ secrets.BINANCE_FAPI_BASE }}
-          # Quant-Portfolio(퍼블릭) 리포트에서 주식 감시 목록 자동 로드.
-          # 기본 GITHUB_TOKEN으로 충분 — 프라이빗으로 되돌리면 PAT를 등록.
-          QP_GITHUB_TOKEN: ${{ secrets.QP_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
-          if [ "$MODE" = "close" ]; then
-            python -m invest_signal --state state/alerts_state.json --kline-cache .kline_cache/klines.pkl.gz
-          elif [ "$MODE" = "watch" ]; then
-            python -m invest_signal --state state/alerts_state.json --watch --kline-cache .kline_cache/klines.pkl.gz
-          elif [ "$MODE" = "onset" ]; then
-            python -m invest_signal --state state/alerts_state.json --onset-only --kline-cache .kline_cache/klines.pkl.gz
-          else
-            python -m invest_signal --state state/alerts_state.json --intrabar --kline-cache .kline_cache/klines.pkl.gz
-          fi
+          python -m invest_signal --state state/alerts_state.json --mode "$MODE" --kline-cache .kline_cache/klines.pkl.gz
 
       - name: Save kline cache
         if: always() && steps.mode.outputs.mode != 'watch'    # watch는 읽기만 — 5분마다 쌓이면 캐시 한도(10GB)를 넘는다

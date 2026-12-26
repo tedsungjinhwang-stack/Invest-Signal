@@ -27,7 +27,7 @@ def test_box_breakout_detects_and_formats():
     assert d["box_hours"] >= 24 and d["box_width"] < 0.12 and d["vol_mult"] >= 5 and d["breakout"] > 0
     assert d["box_low"] < d["stop"] < d["box_high"] == d["entry"] < ev[0].price < d["target"]
     assert d["close_pos"] > 0.9 and d["below_30d"] is not None
-    line = notify._event_line(ev[0], "https://x", "X", "crypto")
+    line = notify.event_line(ev[0])
     assert "박스 " in line and "거래량 20배" in line and "🎯목표" in line and "박스 중간" in line and ("눌림 진입" in line or "바로 진입" in line)
 
 
@@ -46,7 +46,7 @@ def test_quarter_vwap_cross_mark():
     g = pd.DataFrame({"High": 1.13, "Low": 1.11, "Close": 1.12, "Volume": 1000.0}, index=idx4)   # 분기 VWAP 1.12
     d = bb.detect(df, g, "XUSDT")[0].detail
     assert abs(d["qvwap"] - 1.12) < 1e-9 and d["qcross"]                  # 직전 종가(~1.1) < 1.12 ≤ 돌파 종가 1.16
-    line = notify._event_line(bb.detect(df, g, "XUSDT")[0], "https://x", "X", "crypto")
+    line = notify.event_line(bb.detect(df, g, "XUSDT")[0])
     assert "🔷분기VWAP 1.12 돌파" in line
     g2 = g.assign(High=1.21, Low=1.19, Close=1.2)                          # 분기 VWAP 1.2 — 아직 아래
     assert not bb.detect(df, g2, "XUSDT")[0].detail["qcross"]

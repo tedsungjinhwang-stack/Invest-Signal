@@ -21,6 +21,7 @@ import pandas as pd
 
 from ..indicators import supertrend_full
 from . import SignalEvent
+from .hour1 import Hour1
 
 NAME = "vwap_top_short"
 LABEL = "세션VWAP 상단 숏"
@@ -90,54 +91,25 @@ def _walk(df15: pd.DataFrame, params: Params) -> tuple[list[dict], bool]:
     둘째 값은 끝까지 갔을 때 상단 터치를 기다리는 arm이 남아 있는지."""
     if df15 is None or not len(df15) or "Volume" not in df15:
         return [], False
-    skip = int((df15.index < df15.index[0].ceil("h")).sum())       # 앞쪽 잘린 1h봉은 버린다
-    q = df15.iloc[skip:]
-    if not len(q):
+    h = Hour1(df15, params.band_mult)
+    if h.n < params.min_bars + 1:
         return [], False
-    hour = q.index.floor("h")
-    g = q.groupby(hour, sort=False)
-    h1 = g.agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"})
-    n = len(h1)
-    if n < params.min_bars + 1:
-        return [], False
-    # 15m봉이 끝날 때마다의 진행 중 1h봉
-    r_hi, r_lo = g["High"].cummax().to_numpy(float), g["Low"].cummin().to_numpy(float)
-    r_v, r_c = g["Volume"].cumsum().to_numpy(float), q["Close"].to_numpy(float)
-    first = np.r_[np.flatnonzero(np.r_[True, hour[1:] != hour[:-1]]), len(q)]
-
-    o, hi, lo, c, v = (h1[k].to_numpy(float) for k in ("Open", "High", "Low", "Close", "Volume"))
-    day = h1.index.floor("D")
-    tp = (hi + lo + c) / 3
-    s0, s1, s2 = (pd.Series(x).groupby(day).cumsum().to_numpy() for x in (v, tp * v, tp * tp * v))
-    sidx = pd.Series(1, index=range(n)).groupby(day).cumsum().to_numpy() - 1
-
-    def upper(w0, w1, w2):
-        with np.errstate(invalid="ignore", divide="ignore"):
-            vw = w1 / w0
-            return vw, vw + params.band_mult * np.sqrt(np.clip(w2 / w0 - vw * vw, 0, None))
-
-    _, up = upper(s0, s1, s2)
-    st = supertrend_full(h1, int(params.st[0]), float(params.st[1]))
+    st = supertrend_full(h.h1, int(params.st[0]), float(params.st[1]))
     d, ln = st["dir"].to_numpy(float), st["line"].to_numpy(float)
-    ms, out = params.min_session_bars, []
+    ms, n, out = params.min_session_bars, h.n, []
     arm, kind, used = -10 ** 9, None, True
     for k in range(1, n):
-        if (not used and k - arm <= params.arm_bars and k >= params.min_bars and sidx[k] >= ms
-                and (sidx[k - 1] < ms or hi[k - 1] < up[k - 1])):
-            a, b = first[k], first[k + 1]
-            t = (r_hi[a:b] + r_lo[a:b] + r_c[a:b]) / 3
-            w = r_v[a:b]
-            vw_r, up_r = upper(s0[k - 1] + w, s1[k - 1] + t * w, s2[k - 1] + t * t * w)
-            hit = np.flatnonzero((r_hi[a:b] >= up_r) & (o[k] < up_r))
-            if len(hit):
-                peak = float(hi[max(0, k - params.peak_bars):k].max())
-                pump = peak / float(lo[max(0, k - params.low_bars):k].min()) - 1
+        if (not used and k - arm <= params.arm_bars and k >= params.min_bars and h.sidx[k] >= ms
+                and (h.sidx[k - 1] < ms or h.hi[k - 1] < h.up[k - 1])):
+            hit = h.touch(k)
+            if hit:
+                peak = float(h.hi[max(0, k - params.peak_bars):k].max())
+                pump = peak / float(h.lo[max(0, k - params.low_bars):k].min()) - 1
                 if params.min_pump is None or pump >= params.min_pump:
-                    j = int(hit[0])
-                    out.append({"pos": skip + int(a) + j, "bar": h1.index[k], "arm": h1.index[arm], "arm_kind": kind,
-                                "upper": float(up_r[j]), "vwap": float(vw_r[j]), "peak": peak, "pump": float(pump)})
+                    out.append({"pos": h.skip + hit[0], "bar": h.h1.index[k], "arm": h.h1.index[arm], "arm_kind": kind,
+                                "upper": hit[1], "vwap": hit[2], "peak": peak, "pump": float(pump)})
                     used = True
-        if d[k - 1] > 0 and lo[k] <= ln[k - 1]:          # 상승선 터치(상승 유지) 또는 하방 돌파(하락 전환)
+        if d[k - 1] > 0 and h.lo[k] <= ln[k - 1]:        # 상승선 터치(상승 유지) 또는 하방 돌파(하락 전환)
             arm, kind, used = k, ("돌파" if d[k] < 0 else "터치"), False
     return out, bool(not used and n - 1 - arm <= params.arm_bars)
 

@@ -94,15 +94,15 @@ def test_scanner_and_line():
     cfg = {"signal": {"vwap_top_short": {"enabled": True}}}
     tick = {"XUSDT": {"quote_volume": 5e7, "change_pct": 0.25}}
     ev = scanner._scan_vwap_top_short(cfg, {"XUSDT": df, "NONE": None}, tick, log=lambda *a: None)
-    line = notify._event_line(ev[0], "u", "X", "crypto")
+    line = notify.event_line(ev[0])
     assert "⭐10일 +" in line and "1h 단기선 하방돌파(" in line and "세션VWAP 상단" in line and "직전 고점" in line
     assert "$50M" in line and "24h +25%" in line and "회복구간" not in line
     ev[0].detail.update(top_now=None, top_rank=2, top_gain=0.41, star=False,
                         top_last=(ev[0].bar_time - pd.Timedelta(hours=20)).isoformat())
-    line = notify._event_line(ev[0], "u", "X", "crypto")
+    line = notify.event_line(ev[0])
     assert "👀상승률 2위였던 코인(20시간 전까지 TOP5 · 그때 +41%)" in line and "⭐" not in line and "🔥" not in line
     ev[0].detail["top_now"] = 3
-    assert "🔥지금 상승률 3위" in notify._event_line(ev[0], "u", "X", "crypto")
+    assert "🔥지금 상승률 3위" in notify.event_line(ev[0])
     never = {"XUSDT": df.assign(QuoteVolume=1e3)}                          # TOP5에 든 적 없으면(대금 미달) 안 낸다
     assert scanner._scan_vwap_top_short(cfg, never, tick, log=lambda *a: None) == []
     assert scanner._scan_vwap_top_short(cfg, {"XUSDT": df}, {"XUSDT": {"quote_volume": 1e6}}, log=lambda *a: None) == []

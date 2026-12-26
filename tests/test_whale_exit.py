@@ -71,18 +71,18 @@ def test_ignores_unclosed_bar_old_bars_and_disabled():
 
 
 def test_notify_renders_whale_exit_line():
-    from invest_signal.notify import fire_only_title, format_events
+    from invest_signal.notify import format_events
     from invest_signal.signals import SignalEvent
     e = SignalEvent(symbol="TAKEUSDT", signal="whale_exit",
                     bar_time=pd.Timestamp("2026-09-23T12:30:00Z"), price=0.1948,
                     detail={"label": "세력 이탈", "gap": -0.07, "interval": "15m",
                             "pump_24h": 2.27, "turnover_24h": 4.0e8})
-    out = format_events([e], [], {})
+    out = format_events([e])
     assert "🚨 <b>세력 이탈</b>" in out
     line = [ln for ln in out.splitlines() if ">TAKE<" in ln][0]
     assert "🕒09-23 21:30 15m봉" in line and "현선갭 -7.0%(선물&lt;현물)" in line
     assert "그때 24h +227%" in line
-    assert fire_only_title([e]) == "🚨 <b>세력 이탈</b>"
+    assert out.startswith("🚨 <b>세력 이탈</b> · ")
 
 
 def test_scanner_checks_every_perp_and_skips_rearmed(monkeypatch, tmp_path):

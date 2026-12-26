@@ -1,9 +1,8 @@
-"""데이터 레이어 테스트 — 캔들 파싱과 4h 리샘플(네트워크 없음)."""
+"""바이낸스 데이터 — 캔들 파싱 · 병렬 수집 · 프록시."""
 
 import pandas as pd
 
 from invest_signal.data_binance import parse_klines
-from invest_signal.data_etf import resample_4h
 
 H = 3600 * 1000
 
@@ -85,33 +84,6 @@ def test_safe_scrubs_proxy_credentials_from_exception_text():
     assert _safe(Exception("Read timed out")) == "Read timed out"
 
 
-def test_fill_missing_kr_names(monkeypatch):
-    """이름 빈 한국 종목만 야후에서 보충 — 실패·미국 종목은 그대로."""
-    import yfinance
-
-    from invest_signal import data_etf
-
-    class FakeTicker:
-        def __init__(self, sym):
-            self.sym = sym
-
-        def get_info(self):
-            if self.sym == "010120.KS":
-                return {"shortName": "LS ELECTRIC"}
-            raise RuntimeError("no data")
-
-    monkeypatch.setattr(yfinance, "Ticker", FakeTicker)
-    ticks = [{"code": "010120", "market": "KR", "name": ""},
-             {"code": "005930", "market": "KR", "name": "삼성전자"},
-             {"code": "319660", "market": "KQ", "name": ""},   # .KS/.KQ 둘 다 실패 → 코드 유지
-             {"code": "OVV", "market": "US", "name": ""}]
-    data_etf.fill_missing_kr_names(ticks, log=lambda *a: None)
-    assert ticks[0]["name"] == "LS ELECTRIC"
-    assert ticks[1]["name"] == "삼성전자"     # 이미 있으면 안 건드림
-    assert ticks[2]["name"] == ""             # 조회 실패는 무시(코드 표시 폴백)
-    assert ticks[3]["name"] == ""             # 미국은 티커로 충분 — 보충 대상 아님
-
-
 def test_parse_s3_listing_symbols_and_pagination():
     """S3 목록 XML에서 퍼프 심볼을 뽑고 페이지네이션 마커를 읽는다."""
     from invest_signal.data_binance import UM_KLINES_PREFIX, _parse_s3_listing
@@ -154,44 +126,3 @@ def test_spot_fallback_drops_symbols_without_perp(monkeypatch):
     monkeypatch.setattr(db, "um_futures_symbols", boom)
     _, syms = db.resolve_source(None, "spot_mirror", set(), log=lambda *a: None)
     assert syms == ["ADXUSDT", "BTCUSDT", "ETHUSDT"]
-
-
-def test_resample_4h_aggregates_and_converts_tz():
-    idx = pd.date_range("2025-06-02 09:30", periods=6, freq="1h",
-                        tz="America/New_York")
-    df = pd.DataFrame({
-        "Open": [10, 11, 12, 13, 14, 15],
-        "High": [11, 12, 13, 14, 15, 16],
-        "Low": [9, 10, 11, 12, 13, 14],
-        "Close": [10.5, 11.5, 12.5, 13.5, 14.5, 15.5],
-        "Volume": [1, 1, 1, 1, 1, 1],
-    }, index=idx, dtype=float)
-    now = pd.Timestamp("2025-06-03", tz="UTC")
-    out = resample_4h(df, now=now)
-    # 09:30~15:30 ET = 13:30~19:30 UTC → 12:00, 16:00 두 버킷
-    assert list(out.index.hour) == [12, 16]
-    b0 = out.iloc[0]                   # 13:30·14:30·15:30 UTC 세 봉 합성
-    assert b0["Open"] == 10 and b0["High"] == 13 and b0["Low"] == 9
-    assert b0["Close"] == 12.5 and b0["Volume"] == 3
-
-
-def test_resample_4h_drops_incomplete_bucket():
-    idx = pd.date_range("2025-06-02 00:00", periods=6, freq="1h", tz="UTC")
-    df = pd.DataFrame({"Open": 1.0, "High": 1.0, "Low": 1.0, "Close": 1.0,
-                       "Volume": 1.0}, index=idx)
-    # 05:00 시점 — 04:00 버킷은 아직 진행 중이므로 00:00 버킷만 남아야 함
-    out = resample_4h(df, now=pd.Timestamp("2025-06-02 05:00", tz="UTC"))
-    assert list(out.index.hour) == [0]
-
-
-def test_resample_4h_excludes_bucket_fed_by_in_progress_us_bar():
-    """미국 :30 기준 1h봉 — 진행 중인 15:30봉이 속한 12:00 버킷은 확정 전엔 제외."""
-    idx = pd.date_range("2025-06-02 13:30", periods=3, freq="1h", tz="UTC")
-    df = pd.DataFrame({"Open": [10.0, 11, 12], "High": [11.0, 12, 13],
-                       "Low": [9.0, 10, 11], "Close": [10.5, 11.5, 12.5],
-                       "Volume": [1.0, 1, 1]}, index=idx)
-    # 16:07 — 15:30봉이 아직 진행 중 → 12:00 버킷 전체가 미확정 → 아무것도 없음
-    assert resample_4h(df, now=pd.Timestamp("2025-06-02 16:07", tz="UTC")) is None
-    # 16:37 — 15:30봉 마감 → 12:00 버킷 확정, 종가는 15:30봉 종가
-    out = resample_4h(df, now=pd.Timestamp("2025-06-02 16:37", tz="UTC"))
-    assert list(out.index.hour) == [12] and out["Close"].iloc[0] == 12.5
